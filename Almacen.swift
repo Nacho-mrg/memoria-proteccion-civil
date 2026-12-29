@@ -76,9 +76,9 @@ struct Ajustes: View { var cerrar: () -> Void; @State var seguro = false; @State
             } else {
                 Text("¿Desinstalar y borrar todo?").font(.title2.bold())
                 Text("Se borrará y no se podrá recuperar:").font(.headline)
-                Text("• La aplicación.\n• Las copias de las carpetas guardadas dentro (\(n)).\n• Las cifras y los textos corregidos a mano.\n• Los ajustes y archivos temporales.").fixedSize(horizontal: false, vertical: true)
+                Text("• La aplicación.\n• Las copias de las carpetas guardadas dentro (\(n)) y el histórico.\n• Las cifras y los textos corregidos a mano.\n• Los ajustes y archivos temporales.").fixedSize(horizontal: false, vertical: true)
                 Text("Se queda como está:").font(.headline)
-                Text("• Tus carpetas originales de partes.\n• Los Word y Excel que hayas guardado.\n• El instalador, si aún lo tienes en Descargas.").fixedSize(horizontal: false, vertical: true)
+                Text("• Tus carpetas originales de partes.\n• Los Word y Excel que hayas guardado y el Excel del histórico.\n• El instalador, si aún lo tienes en Descargas.").fixedSize(horizontal: false, vertical: true)
                 if !error.isEmpty { Text(error).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 0)

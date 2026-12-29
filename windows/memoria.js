@@ -1,5 +1,6 @@
 // Memoria en Word y Excel de control. Mismo contenido que Memoria.swift (versión de Mac).
 import { MES, llano, limpio, persona, SANIT, IN, EL, VE, OG, NU, NOMBRE, totalHoras, gente, fmt, frase, especial, notasUtiles, PUEBLOS } from './lector.js';
+import { anterior } from './historico.js';
 export const ORDEN = ['M', 'T', 'D', 'N', 'E'];
 const u2 = n => String(n).padStart(2, '0'), sum = a => a.reduce((x, y) => x + y, 0), si = x => x != null;
 const pon = m => ({ ...m, get n() { return sum(ORDEN.map(k => this.t[k])); }, get vacio() { return this.n + this.horas + this.san + this.gen + this.inc === 0; } });
@@ -7,11 +8,14 @@ export function calcular(A, m) {
   const s = A.servicios.filter(x => x.mes === m), i = A.intervenciones.filter(x => x.mes === m), t = { M: 0, T: 0, D: 0, N: 0, E: 0 };
   for (const x of s) t[x.clase]++;
   const san = i.filter(x => SANIT.has(x.cat)).length;
-  return pon({ t, horas: Math.round(sum(s.map(totalHoras))), vol: new Set(s.flatMap(x => x.ids).map(persona)).size, san, gen: i.length - san, inc: A.incidencias.filter(x => x.mes === m).length });
+  const x = A.extra?.find(e => e.mes === m) ?? { san: 0, gen: 0, inc: 0 }; let vol = new Set(s.flatMap(x => x.ids).map(persona)).size, volMin = false;
+  if (A.cruce) { vol = Math.max(vol, ...s.map(gente)); volMin = s.some(e => e.nHist > 0 && !e.ids.length); }      // el histórico no dice quién fue
+  return pon({ t, horas: Math.round(sum(s.map(totalHoras))), vol, volMin, san: san + x.san, gen: i.length - san + x.gen, inc: A.incidencias.filter(x => x.mes === m).length + x.inc });
 }
 export function final(A, m, man) {
   const r = calcular(A, m), o = man.meses[m]; if (!o) return r;
   for (const k of ORDEN) if (si(o[k])) r.t[k] = o[k];
+  if (si(o.vol)) r.volMin = false;
   for (const k of ['horas', 'vol', 'san', 'gen', 'inc']) if (si(o[k])) r[k] = o[k];
   return r;
 }
@@ -72,7 +76,7 @@ export function generarWord(A, man, R) { let ind = {}, d; for (let i = 0; i < 2;
 const contar = l => { const c = {}; for (const i of l) c[i.cat] = (c[i.cat] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); };
 const SING = { [IN]: 'incendio', [EL]: 'elemento caído en la vía pública', [VE]: 'incidencia de tráfico', [OG]: 'otro aviso' };
 function componer(A, man, R, PG) {
-  const d = new Doc(), anio = A.anio, F = [null, ...MES.slice(1).map((_, i) => final(A, i + 1, man))], MM = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], vacios = MM.filter(m => F[m].vacio);
+  const d = new Doc(), anio = A.anio, F = [null, ...MES.slice(1).map((_, i) => final(A, i + 1, man))], MM = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], vacios = MM.filter(m => F[m].vacio), hi = !!A.cruce, los = hi ? 'datos' : 'partes';
   const LB = { estilo: 'ListBullet' }, low = m => MES[m].toLowerCase();
   d.body += '<w:p><w:pPr><w:spacing w:before="600"/></w:pPr></w:p>';
   d.IMG(R.logo, 9.5, 'Escudo de Protección Civil Guadarrama'); d.IMG(R.foto, 10.2, 'Foto de portada', 200);
@@ -98,9 +102,9 @@ function componer(A, man, R, PG) {
   d.P(t);
   const marca = m => MES[m] + (vacios.includes(m) ? '*' : '');
   d.TAB([['Mes', 'Nº Servicios', 'Nº Horas'], ...MM.map(m => [marca(m), String(F[m].n), miles(F[m].horas)]), ['Total', miles(TS), miles(TH)]], [2200, 1700, 1700]);
-  if (vacios.length) d.P(`* Sin partes archivados de ${lista(vacios.map(low))}.`, { sz: 17 });
-  const sin = A.servicios.filter(s => s.sinParte && !si(man.meses[s.mes]?.M)).length;
-  d.P('Las horas son la suma de las horas de cada voluntario que figuran en los partes de actividad.' + (sin > 0 ? ` ${sin === 1 ? 'Un servicio sin parte de actividad, contabilizado' : `Los ${sin} servicios sin parte de actividad, contabilizados`} a partir de los partes asistenciales y de las revisiones de vehículos, no ${sin === 1 ? 'suma' : 'suman'} horas.` : ''), { sz: 17 });
+  if (vacios.length) d.P(`* Sin ${los}${hi ? '' : ' archivados'} de ${lista(vacios.map(low))}.`, { sz: 17 });
+  const sin = A.servicios.filter(s => s.sinParte && s.hHist == null && !si(man.meses[s.mes]?.M)).length;
+  d.P((hi ? `Los servicios y las horas proceden del histórico de la aplicación de la agrupación (asistentes por duración de cada servicio)${A.cruce.conPartes ? ', completado con los partes archivados sin contar dos veces los que coinciden' : ''}.` : 'Las horas son la suma de las horas de cada voluntario que figuran en los partes de actividad.') + (sin > 0 ? ` ${sin === 1 ? 'Un servicio sin parte de actividad, contabilizado' : `Los ${sin} servicios sin parte de actividad, contabilizados`} a partir de los partes asistenciales y de las revisiones de vehículos, no ${sin === 1 ? 'suma' : 'suman'} horas.` : ''), { sz: 17 });
   d.IMG(barras(MM.map(m => [MES[m], F[m].n]), 'Nº de servicios por mes'), 14, 'Número de servicios por mes');
   d.P(`Así mismo durante el ${anio} se realizaron un total de **${TA + TG}** intervenciones de las cuales **${TA}** fueron de carácter sanitario y **${TG}** de carácter general. Paralelamente, se han registrado un total de **${TI}** incidencias de vehículos.`, { ppr: '<w:keepNext/>' });
   d.TAB([['', 'Intervención Sanitaria', 'Intervención General', 'Incidencias'], ...MM.map(m => [marca(m), String(F[m].san), String(F[m].gen), String(F[m].inc)]), ['Total', String(TA), String(TG), String(TI)]], [2000, 2300, 2200, 1500]);
@@ -110,16 +114,16 @@ function componer(A, man, R, PG) {
   const ti0 = top(x => x.san + x.gen);
   if (ti0.length) { const x = F[ti0[0]].san + F[ti0[0]].gen, ig = ti0.filter(m => F[m].san + F[m].gen === x).sort((a, b) => a - b); d.P(ig.length === 1 ? `Así mismo el mes con más intervenciones realizadas fue **${low(ig[0])}**, con ${x}.` : `Así mismo los meses con más intervenciones realizadas fueron ${lista(ig.map(m => `**${low(m)}**`))}, con ${x} intervenciones cada uno.`); }
   if (cont.length) d.IMG(barras(cont, 'Intervenciones por categoría'), 14, 'Intervenciones por categoría');
-  const a = man.anterior;
+  const a = anterior(A, man);
   if (a) { const dif = (n, v, s) => !si(v) ? null : n === v ? `los mismos ${s}` : `**${miles(Math.abs(n - v))}** ${s} ${n < v ? 'menos' : 'más'}`;
     const x = [dif(TS, a.servicios, 'servicios'), dif(TH, a.horas, 'horas'), si(a.san) && si(a.gen) ? dif(TA + TG, a.san + a.gen, 'intervenciones') : null, dif(TI, a.inc, 'incidencias de vehículos')].filter(Boolean);
-    if (x.length) d.P(`Respecto al año ${anio - 1}, se han registrado ${lista(x)}. La comparación depende de los partes que estén archivados en cada año.`); }
+    if (x.length) d.P(`Respecto al año ${anio - 1}, se han registrado ${lista(x)}. ${!man.anterior ? `Los datos de ${anio - 1} proceden del histórico.` : `La comparación depende de los ${hi ? 'datos' : 'partes que estén'} archivados en cada año.`}`); }
   for (const m of MM) {
     const r = F[m], S = A.servicios.filter(x => x.mes === m), I = A.intervenciones.filter(x => x.mes === m), V = A.incidencias.filter(x => x.mes === m), o = man.meses[m];
     if (m === 1) d.H('Datos Mensuales de los Servicios y Preventivos.', 2, 's3', true);
     d.H(MES[m], 2, 'm' + m, m > 1);
     const aMano = !!o && (si(o.M) || si(o.D) || si(o.T)), propio = (o?.texto ?? '').split('\n').map(limpio).filter(Boolean);
-    if (r.vacio && !propio.length) { d.P(`[[PENDIENTE: no hay partes de ${low(m)} en la carpeta]]`); continue; }
+    if (r.vacio && !propio.length) { d.P(`[[PENDIENTE: no hay ${hi ? `datos de ${low(m)}` : `partes de ${low(m)} en la carpeta`}]]`); continue; }
     let textos = ''; const porTexto = [];
     for (const s of S) { const e = especial(s.titulo), n = notasUtiles(s.notas); if (e.length < 3 && !n.length) continue;
       let x = e.length < 3 ? '' : frase(e); for (const q of n) if (!llano(x).includes(llano(q))) x += (x ? '. ' : '') + q;
@@ -130,21 +134,21 @@ function componer(A, man, R, PG) {
     if (guardias > 0) tipos.push('Guardias ordinarias.'); if (e > 0 || dest.length) tipos.push('Preventivos y eventos.'); if (/curso|formaci|ifise/.test(todo)) tipos.push('Formación.');
     if (PUEBLOS.some(p => todo.includes(llano(p))) || todo.includes('otra agrupacion')) tipos.push('Apoyo a otras agrupaciones.');
     for (const x of tipos) d.P(x, LB);
-    d.P(`En este mes se han contabilizado un total de ${num(r.n, 'servicio', 'servicios')}` + (r.vol > 0 && !(aMano && !si(o.vol)) ? `, con ${num(r.vol, 'voluntario activo', 'voluntarios activos')}` : '') + (r.horas > 0 ? ` y un total de **${miles(r.horas)} horas** de servicio.` : '.'));
-    if (aMano && !si(o.horas) && r.horas > 0) d.P('Las horas corresponden solo a los partes de actividad archivados de este mes.', { sz: 17 });
+    d.P(`En este mes se han contabilizado un total de ${num(r.n, 'servicio', 'servicios')}` + (r.vol > 0 && !(aMano && !si(o.vol)) ? `, con ${r.volMin ? 'al menos ' : ''}${num(r.vol, 'voluntario activo', 'voluntarios activos')}` : '') + (r.horas > 0 ? ` y un total de **${miles(r.horas)} horas** de servicio.` : '.'));
+    if (aMano && !si(o.horas) && r.horas > 0 && !hi) d.P('Las horas corresponden solo a los partes de actividad archivados de este mes.', { sz: 17 });
     const nom = { M: 'de **mañana**', T: 'de **tarde**', D: 'de día completo (**mañana y tarde**)', N: 'de **noche**' }, g = ['M', 'T', 'D', 'N'].filter(k => r.t[k] > 0).map(k => `**${r.t[k]}** ${nom[k]}`);
     if (guardias > 0) d.P(`De ellos, **${guardias}** ${guardias === 1 ? 'ha sido una guardia' : 'han sido guardias'}: ${lista(g)}.` + (e === 0 ? '' : e === 1 ? ' El servicio restante fue un preventivo o evento.' : ` Los **${e}** servicios restantes fueron preventivos y otros servicios.`));
     d.IMG(barras(ORDEN.map(k => [k === 'E' ? 'Preventivos y otros' : NOMBRE[k], r.t[k]]), 'Nº de servicios por tipo'), 12, `Servicios de ${low(m)} por tipo`);
     d.H('Servicios destacados', 3); for (const x of propio) d.P(x); for (const x of dest) d.P(x, LB);
-    if (!propio.length && !dest.length) d.P('En los partes de este mes solo constan guardias ordinarias.');
+    if (!propio.length && !dest.length) d.P(`En los ${los} de este mes solo constan guardias ordinarias.`);
     const mx = S.reduce((a, b) => a && gente(a) >= gente(b) ? a : b, null); if (mx && gente(mx) > 4) d.P(`El servicio con más participación fue el del día ${mx.dia ?? 0}, con ${gente(mx)} voluntarios.`);
     const ti = r.san + r.gen;
-    d.P(ti === 0 ? 'En los partes de este mes no constan intervenciones.' : `Respecto a las intervenciones, este mes se ${ti === 1 ? 'realizó' : 'realizaron'} un total de ${num(ti, 'intervención', 'intervenciones')}: ${num(r.san, 'sanitaria', 'sanitarias')} y ${num(r.gen, 'general', 'generales')}.`);
-    const c = contar(I), cs = c.filter(x => SANIT.has(x[0])); if (cs.length) d.P(`Las sanitarias se debieron a: ${lista(cs.map(x => `${x[0].toLowerCase()} (${x[1]})`))}.`);
+    d.P(ti === 0 ? `En los ${los} de este mes no constan intervenciones.` : `Respecto a las intervenciones, este mes se ${ti === 1 ? 'realizó' : 'realizaron'} un total de ${num(ti, 'intervención', 'intervenciones')}: ${num(r.san, 'sanitaria', 'sanitarias')} y ${num(r.gen, 'general', 'generales')}.`);
+    const c = contar(I), cs = c.filter(x => SANIT.has(x[0])); if (cs.length) d.P(`Las sanitarias${hi && r.san > sum(cs.map(x => x[1])) ? ' con parte asistencial' : ''} se debieron a: ${lista(cs.map(x => `${x[0].toLowerCase()} (${x[1]})`))}.`);
     const veces = I.filter(i => !SANIT.has(i.cat) && i.cat !== NU).map(i => min1(frase((i.paciente.length > 2 || i.motivo.length < 4 || i.motivo.length > 60 ? SING[i.cat] ?? i.cat : i.motivo).toLowerCase())) + (i.dia ? ` (día ${i.dia})` : '')), nu = I.filter(i => i.cat === NU).length;
-    if (veces.length || nu) d.P('En cuanto a las generales, ' + (veces.length ? `se acudió por: ${lista(veces)}` : '') + (nu === 0 ? '.' : (veces.length ? '. Hubo además ' : 'hubo ') + num(nu, 'aviso nulo', 'avisos nulos') + '.'));
+    if (veces.length || nu) d.P(`En cuanto a las generales${hi && r.gen > I.filter(i => !SANIT.has(i.cat)).length ? ' con parte asistencial' : ''}, ` + (veces.length ? `se acudió por: ${lista(veces)}` : '') + (nu === 0 ? '.' : (veces.length ? '. Hubo además ' : 'hubo ') + num(nu, 'aviso nulo', 'avisos nulos') + '.'));
     if (I.length > 1) d.IMG(barras(c, 'Intervenciones por categoría'), 12, `Intervenciones de ${low(m)} por categoría`);
-    if (r.inc === 0) d.P('En los partes de este mes no constan incidencias de vehículos.');
+    if (r.inc === 0) d.P(`En los ${los} de este mes no constan incidencias de vehículos.`);
     else { d.P(`Durante este mes ${r.inc === 1 ? 'consta' : 'constan'} ${num(r.inc, 'incidencia', 'incidencias')} de vehículos` + (V.length ? ':' : '.')); for (const v of V) d.P(`${v.veh}: ${min1(v.texto)}` + (v.dia ? ` (día ${v.dia}).` : '.'), LB); }
   }
   return d;
@@ -171,12 +175,14 @@ function empaquetar(d, anio, R) {
   z.add('word/media/marca.png', R.marca); for (const [n, x] of d.media) z.add('word/media/' + n, x);
   return z.datos;
 }
+const nota = (A, s) => [!A.cruce ? '' : s.nHist == null ? 'Solo en los partes' : s.origen.length > 1 ? 'Histórico y partes' : 'Solo en el histórico', s.sinParte ? 'Sin parte de actividad' : ''].filter(Boolean).join('. ');
+const detalle = n => n === 1 ? '1 sin detalle' : `${n} sin detalle`, SOLO = 'Solo en el histórico';
 export function generarExcel(A, man) {
   const f = (m, d) => `${d ? u2(d) : '?'}/${u2(m)}`, NL = '\n', hojas = [
-    ['Servicios', [9, 26, 40, 10, 46, 12, 26, 60], ['Fecha', 'Tipo', 'Denominación', 'Personas', 'Indicativos', 'Horas', 'Nota', 'Archivos'], A.servicios.map(s => [f(s.mes, s.dia), NOMBRE[s.clase], s.titulo, gente(s), s.turnos.length ? s.turnos.map(t => `${t.id} (${fmt(t.fin - t.ini)} h)`).join(', ') : s.ids.join(', '), Math.round(totalHoras(s) * 100) / 100, s.sinParte ? 'Sin parte de actividad' : '', s.origen.join(NL)])],
-    ['Intervenciones', [9, 12, 32, 70], ['Fecha', 'Tipo', 'Categoría', 'Archivos'], A.intervenciones.map(i => [f(i.mes, i.dia), SANIT.has(i.cat) ? 'Sanitaria' : 'General', i.cat, i.origen.join(NL)])],
-    ['Incidencias vehículos', [9, 10, 70, 50], ['Fecha', 'Vehículo', 'Incidencia', 'Archivo'], A.incidencias.map(i => [f(i.mes, i.dia), i.veh, i.texto, i.origen])],
-    ['A revisar', [55, 100], ['Archivo', 'Qué revisar'], [...Object.keys(man.meses).filter(m => Object.values(man.meses[m]).some(si)).map(m => [MES[m], 'Hay datos o texto puestos a mano en el programa; mandan sobre los de los partes.']), ...A.avisos.map(a => [a.origen, a.texto])]]];
+    ['Servicios', [9, 26, 40, 10, 46, 12, 26, 60], ['Fecha', 'Tipo', 'Denominación', 'Personas', 'Indicativos', 'Horas', 'Nota', 'Archivos'], A.servicios.map(s => [f(s.mes, s.dia), NOMBRE[s.clase], s.titulo, gente(s), s.turnos.length ? s.turnos.map(t => `${t.id} (${fmt(t.fin - t.ini)} h)`).join(', ') : s.ids.join(', '), Math.round(totalHoras(s) * 100) / 100, nota(A, s), s.origen.join(NL)])],
+    ['Intervenciones', [9, 12, 32, 70], ['Fecha', 'Tipo', 'Categoría', 'Archivos'], A.intervenciones.map(i => [f(i.mes, i.dia), SANIT.has(i.cat) ? 'Sanitaria' : 'General', i.cat, i.origen.join(NL)]).concat((A.extra ?? []).flatMap(x => [['Sanitaria', x.san], ['General', x.gen]].filter(k => k[1] > 0).map(([k, n]) => [f(x.mes), k, detalle(n), SOLO])))],
+    ['Incidencias vehículos', [9, 10, 70, 50], ['Fecha', 'Vehículo', 'Incidencia', 'Archivo'], A.incidencias.map(i => [f(i.mes, i.dia), i.veh, i.texto, i.origen]).concat((A.extra ?? []).filter(x => x.inc > 0).map(x => [f(x.mes), '', detalle(x.inc), SOLO]))],
+    ['A revisar', [55, 100], ['Archivo', 'Qué revisar'], [...Object.keys(man.meses).filter(m => Object.values(man.meses[m]).some(si)).map(m => [MES[m], `Hay datos o texto puestos a mano en el programa; mandan sobre los de los partes${A.cruce ? ' y el histórico' : ''}.`]), ...A.avisos.map(a => [a.origen, a.texto])]]];
   const N = `xmlns="${O}spreadsheetml/2006/main"`, z = new Zip(), ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   z.add('[Content_Types].xml', `${X}<Types xmlns="${O}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/>` + hojas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${ct}.worksheet+xml"/>`).join('') + '</Types>');
   z.add('_rels/.rels', RH + rel('r1', 'officeDocument', 'xl/workbook.xml') + '</Relationships>');

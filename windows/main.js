@@ -1,8 +1,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('electron');
-const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { spawn } = require('child_process');
 const REC = path.join(__dirname, 'recursos');
-const arg = process.argv.indexOf('--consola');
-const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], sinManual: process.argv.includes('--sin-manual') } : null;
+const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], sinManual: process.argv.includes('--sin-manual'), historico: opcion('--historico'), anio: opcion('--anio') } : null;
 let win, ocr;
 
 function pdfs(dir) {
@@ -39,12 +39,12 @@ ipcMain.handle('ocr', async (_, png) => {   // reconocimiento de texto sin inter
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) o.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
   return o;
 });
-ipcMain.handle('guardar', async (_, destino, anio, word, excel, man) => {
+ipcMain.handle('guardar', async (_, destino, anio, word, excel, man, sinCarpeta) => {
   if (consola) { fs.writeFileSync(path.join(consola.salida, 'prueba.docx'), word); fs.writeFileSync(path.join(consola.salida, 'prueba.xlsx'), excel); return {}; }
   const escribir = d => { const w = libre(d, `Memoria ${anio}`, 'docx'), x = libre(d, `Control de datos ${anio}`, 'xlsx'); fs.writeFileSync(w, word); fs.writeFileSync(x, excel); return { word: w, excel: x }; };
   let r;
   try { if (!destino) throw 0; r = escribir(destino); } catch {
-    const d = await dialog.showOpenDialog(win, { title: destino ? 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.' : 'La carpeta original ya no está donde estaba. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
+    const d = await dialog.showOpenDialog(win, { title: sinCarpeta ? 'Elige dónde guardar la memoria.' : destino ? 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.' : 'La carpeta original ya no está donde estaba. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
     if (d.canceled) return { error: 'La memoria no se ha guardado.' };
     try { r = escribir(d.filePaths[0]); } catch (e) { return { error: 'No se ha podido guardar: ' + e.message }; } }
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(guardado(anio), JSON.stringify(man)); } catch {}
@@ -72,6 +72,22 @@ ipcMain.handle('abreCopia', (_, id) => { const d = dirDe(id), f = leerJSON(path.
 ipcMain.handle('guardaLectura', (_, id, analisis) => fs.writeFileSync(path.join(dirDe(id), 'lectura.json'), JSON.stringify({ version: VERSION, analisis })));
 ipcMain.handle('quitaCopia', (_, id) => borra(dirDe(id)));
 ipcMain.handle('ocupa', () => { let t = 0; const v = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) v(p); else t += fs.statSync(p).size; } }; try { v(almacen()); } catch {} return t; });
+// histórico de la aplicación (en Mac, Historico.swift): un xlsx es un ZIP
+function abreZip(b) {
+  const o = {}; let f = b.length - 22; while (f >= Math.max(0, b.length - 65557) && b.readUInt32LE(f) !== 0x06054b50) f--; if (f < 0 || b.length < 22 || b.readUInt32LE(f) !== 0x06054b50) return o;
+  let p = b.readUInt32LE(f + 16);
+  for (let k = b.readUInt16LE(f + 10); k > 0 && p + 46 <= b.length && b.readUInt32LE(p) === 0x02014b50; k--) {
+    const met = b.readUInt16LE(p + 10), c = b.readUInt32LE(p + 20), l = b.readUInt16LE(p + 28), loc = b.readUInt32LE(p + 42), nom = b.toString('utf8', p + 46, p + 46 + l);
+    if (nom.startsWith('xl/') && !nom.endsWith('/') && loc + 30 <= b.length) { const i = loc + 30 + b.readUInt16LE(loc + 26) + b.readUInt16LE(loc + 28), d = b.subarray(i, i + c); o[nom] = met === 8 ? zlib.inflateRawSync(d, { maxOutputLength: 2e8 }) : d; }
+    p += 46 + l + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32); }
+  return o;
+}
+const rutaH = () => path.join(app.getPath('userData'), 'historico.json');
+ipcMain.handle('eligeHistorico', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }], buttonLabel: 'Usar este histórico' }); return r.canceled ? null : r.filePaths[0]; });
+ipcMain.handle('leeExcel', (_, p) => { let z = {}; const b = fs.readFileSync(p); try { z = abreZip(b); } catch {} const h = z['xl/worksheets/sheet1.xml'] ?? z[Object.keys(z).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]]; return { hoja: h?.toString('utf8') ?? null, cadenas: z['xl/sharedStrings.xml']?.toString('utf8') ?? null, nombre: path.basename(p) }; });
+ipcMain.handle('historico', () => leerJSON(rutaH()));
+ipcMain.handle('guardaHistorico', (_, h) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(rutaH() + '.tmp', JSON.stringify(h), { mode: 0o600 }); fs.renameSync(rutaH() + '.tmp', rutaH()); });
+ipcMain.handle('quitaHistorico', () => fs.rmSync(rutaH(), { force: true }));
 // desinstalar: se borran las copias ya, y el resto en cuanto se cierra la aplicación. No toca la carpeta original ni los Word y Excel guardados.
 const GUION = ['@echo off', 'for /L %%i in (1,1,60) do (tasklist /FI "PID eq %MPC_PID%" /NH 2>nul | find "%MPC_PID%" >nul && ping -n 2 127.0.0.1 >nul)', '"%MPC_DES%" /S --delete-app-data',
   'for /L %%i in (1,1,20) do (if exist "%MPC_DATOS%" (rmdir /s /q "%MPC_DATOS%" 2>nul & ping -n 2 127.0.0.1 >nul))', 'if exist "%MPC_COPIA%" rmdir /s /q "%MPC_COPIA%"', '(goto) 2>nul & del "%~f0"', ''].join('\r\n');
@@ -82,7 +98,7 @@ ipcMain.handle('desinstalar', async () => {
     const g = path.join(temp, 'memoria-desinstalar.cmd'); fs.writeFileSync(g, GUION);
     const env = { ...process.env, MPC_PID: String(process.pid), MPC_DES: des, MPC_DATOS: datos, MPC_COPIA: path.join(process.env.LOCALAPPDATA || temp, 'memoria-proteccion-civil-updater') };
     await new Promise((ok, no) => { const p = spawn('cmd.exe', ['/d', '/c', g], { detached: true, stdio: 'ignore', windowsHide: true, cwd: temp, env }); p.once('error', no); p.once('spawn', () => { p.unref(); ok(); }); });
-    try { borra(almacen()); for (const n of fs.readdirSync(datos)) if (/^datos_\d+\.json$/.test(n)) fs.rmSync(path.join(datos, n), { force: true }); for (const d of fs.readdirSync(temp)) if (d.startsWith('memoria-') && fs.existsSync(path.join(temp, d, 'instalador.exe'))) borra(path.join(temp, d)); } catch {}
+    try { borra(almacen()); for (const n of fs.readdirSync(datos)) if (/^(datos_\d+|historico)\.json/.test(n)) fs.rmSync(path.join(datos, n), { force: true }); for (const d of fs.readdirSync(temp)) if (d.startsWith('memoria-') && fs.existsSync(path.join(temp, d, 'instalador.exe'))) borra(path.join(temp, d)); } catch {}
     setTimeout(() => app.exit(0), 300); return {};
   } catch (e) { return { error: 'No se ha podido desinstalar: ' + e.message }; }
 });

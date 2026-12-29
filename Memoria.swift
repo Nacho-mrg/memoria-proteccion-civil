@@ -5,7 +5,7 @@ struct MesManual: Codable, Equatable { var M: Int?, T: Int?, D: Int?, N: Int?, E
 struct Anterior: Codable, Equatable { var servicios: Int?, horas: Int?, san: Int?, gen: Int?, inc: Int? }
 struct Manual: Codable, Equatable { var meses: [String: MesManual] = [:]; var anterior: Anterior? = nil }
 struct MesDatos {
-    var t: [String: Int] = [:], horas = 0, vol = 0, san = 0, gen = 0, inc = 0
+    var t: [String: Int] = [:], horas = 0, vol = 0, san = 0, gen = 0, inc = 0, volMin = false
     var n: Int { t.values.reduce(0, +) }
     var vacio: Bool { n + horas + san + gen + inc == 0 }
 }
@@ -14,12 +14,14 @@ func calcular(_ A: Analisis, _ m: Int) -> MesDatos {
     var r = MesDatos(); for x in s { r.t[x.clase, default: 0] += 1 }
     r.horas = Int(s.reduce(0) { $0 + $1.horas }.rounded()); r.vol = Set(s.flatMap(\.ids).map(persona)).count
     r.san = i.filter(\.sanitaria).count; r.gen = i.count - r.san; r.inc = A.incidencias.filter { $0.mes == m }.count
+    if A.cruce != nil { let mx = s.map(\.gente).max() ?? 0; r.vol = max(r.vol, mx); r.volMin = s.contains { ($0.nHist ?? 0) > 0 && $0.ids.isEmpty } }      // el histórico no dice quién fue
+    if let x = A.extra?.first(where: { $0.mes == m }) { r.san += x.san; r.gen += x.gen; r.inc += x.inc }
     return r
 }
 func final(_ A: Analisis, _ m: Int, _ man: Manual) -> MesDatos {
     var r = calcular(A, m); guard let o = man.meses["\(m)"] else { return r }
     for (k, v) in [("M", o.M), ("T", o.T), ("D", o.D), ("N", o.N), ("E", o.E)] { if let v { r.t[k] = v } }
-    r.horas = o.horas ?? r.horas; r.vol = o.vol ?? r.vol; r.san = o.san ?? r.san; r.gen = o.gen ?? r.gen; r.inc = o.inc ?? r.inc
+    r.horas = o.horas ?? r.horas; r.volMin = r.volMin && o.vol == nil; r.vol = o.vol ?? r.vol; r.san = o.san ?? r.san; r.gen = o.gen ?? r.gen; r.inc = o.inc ?? r.inc
     return r
 }
 
@@ -127,7 +129,7 @@ func generarWord(_ A: Analisis, _ man: Manual, _ anio: Int, carpeta: URL?) -> Da
 }
 private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?, _ PG: [String: Int]) -> Doc {
     let d = Doc(), F = (0...12).map { $0 == 0 ? MesDatos() : final(A, $0, man) }
-    let vacios = (1...12).filter { F[$0].vacio }
+    let vacios = (1...12).filter { F[$0].vacio }, hi = A.cruce != nil, los = hi ? "datos" : "partes"
     // portada
     d.body += "<w:p><w:pPr><w:spacing w:before=\"600\"/></w:pPr></w:p>"
     d.IMG(recurso("logo.png"), 9.5, "Escudo de Protección Civil Guadarrama")
@@ -162,9 +164,9 @@ private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?
     d.P(t)
     let marca = { (m: Int) in MES[m] + (vacios.contains(m) ? "*" : "") }
     d.TAB([["Mes","Nº Servicios","Nº Horas"]] + (1...12).map { [marca($0), "\(F[$0].n)", miles(F[$0].horas)] } + [["Total", miles(TS), miles(TH)]], [2200,1700,1700])
-    if !vacios.isEmpty { d.P("* Sin partes archivados de \(lista(vacios.map { MES[$0].lowercased() })).", sz: 17) }
-    let sin = A.servicios.filter { $0.sinParte && man.meses["\($0.mes)"]?.M == nil }.count
-    d.P("Las horas son la suma de las horas de cada voluntario que figuran en los partes de actividad." + (sin > 0 ? " \(sin == 1 ? "Un servicio sin parte de actividad, contabilizado" : "Los \(sin) servicios sin parte de actividad, contabilizados") a partir de los partes asistenciales y de las revisiones de vehículos, no \(sin == 1 ? "suma" : "suman") horas." : ""), sz: 17)
+    if !vacios.isEmpty { d.P("* Sin \(los)\(hi ? "" : " archivados") de \(lista(vacios.map { MES[$0].lowercased() })).", sz: 17) }
+    let sin = A.servicios.filter { $0.sinParte && $0.hHist == nil && man.meses["\($0.mes)"]?.M == nil }.count
+    d.P((hi ? "Los servicios y las horas proceden del histórico de la aplicación de la agrupación (asistentes por duración de cada servicio)\(A.cruce!.conPartes ? ", completado con los partes archivados sin contar dos veces los que coinciden" : "")." : "Las horas son la suma de las horas de cada voluntario que figuran en los partes de actividad.") + (sin > 0 ? " \(sin == 1 ? "Un servicio sin parte de actividad, contabilizado" : "Los \(sin) servicios sin parte de actividad, contabilizados") a partir de los partes asistenciales y de las revisiones de vehículos, no \(sin == 1 ? "suma" : "suman") horas." : ""), sz: 17)
     d.IMG(barras((1...12).map { (MES[$0], F[$0].n) }, "Nº de servicios por mes"), 14, "Número de servicios por mes")
     d.P("Así mismo durante el \(anio) se realizaron un total de **\(TA+TG)** intervenciones de las cuales **\(TA)** fueron de carácter sanitario y **\(TG)** de carácter general. Paralelamente, se han registrado un total de **\(TI)** incidencias de vehículos.", ppr: "<w:keepNext/>")
     d.TAB([["","Intervención Sanitaria","Intervención General","Incidencias"]] + (1...12).map { [marca($0), "\(F[$0].san)", "\(F[$0].gen)", "\(F[$0].inc)"] } + [["Total","\(TA)","\(TG)","\(TI)"]], [2000,2300,2200,1500])
@@ -177,10 +179,10 @@ private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?
     if let a = ti.first { let x = F[a].san + F[a].gen, ig = ti.filter { F[$0].san + F[$0].gen == x }
         d.P(ig.count == 1 ? "Así mismo el mes con más intervenciones realizadas fue **\(MES[a].lowercased())**, con \(x)." : "Así mismo los meses con más intervenciones realizadas fueron \(lista(ig.sorted().map { "**\(MES[$0].lowercased())**" })), con \(x) intervenciones cada uno.") }
     if !cont.isEmpty { d.IMG(barras(cont.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map { ($0.key, $0.value) }, "Intervenciones por categoría"), 14, "Intervenciones por categoría") }
-    if let a = man.anterior {
+    if let a = anterior(A, man) {
         func dif(_ n: Int, _ v: Int?, _ s: String) -> String? { v.map { n == $0 ? "los mismos \(s)" : "**\(miles(abs(n-$0)))** \(s) \(n < $0 ? "menos" : "más")" } }
         let x = [dif(TS, a.servicios, "servicios"), dif(TH, a.horas, "horas"), a.san != nil && a.gen != nil ? dif(TA+TG, a.san!+a.gen!, "intervenciones") : nil, dif(TI, a.inc, "incidencias de vehículos")].compactMap { $0 }
-        if !x.isEmpty { d.P("Respecto al año \(anio-1), se han registrado \(lista(x)). La comparación depende de los partes que estén archivados en cada año.") } }
+        if !x.isEmpty { d.P("Respecto al año \(anio-1), se han registrado \(lista(x)). " + (man.anterior == nil ? "Los datos de \(anio-1) proceden del histórico." : "La comparación depende de los \(hi ? "datos" : "partes que estén") archivados en cada año.")) } }
     // meses
     for m in 1...12 {
         let r = F[m], S = A.servicios.filter { $0.mes == m }, I = A.intervenciones.filter { $0.mes == m }, V = A.incidencias.filter { $0.mes == m }, o = man.meses["\(m)"]
@@ -188,7 +190,7 @@ private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?
         d.H(MES[m], 2, "m\(m)", nueva: m > 1)
         let aMano = o?.M != nil || o?.D != nil || o?.T != nil      // servicios puestos a mano
         let propio = (o?.texto ?? "").components(separatedBy: "\n").map(\.limpio).filter { !$0.isEmpty }
-        if r.vacio && propio.isEmpty { d.P("[[PENDIENTE: no hay partes de \(MES[m].lowercased()) en la carpeta]]"); continue }
+        if r.vacio && propio.isEmpty { d.P("[[PENDIENTE: no hay \(hi ? "datos de \(MES[m].lowercased())" : "partes de \(MES[m].lowercased()) en la carpeta")]]"); continue }
         // destacados
         var dest: [String] = [], textos = "", porTexto: [(x: String, dias: [Int], gente: Int)] = []
         for s in S {
@@ -206,8 +208,8 @@ private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?
         if todo.hay("curso|formaci|ifise") { tipos.append("Formación.") }
         if PUEBLOS.contains(where: { todo.contains($0.llano) }) || todo.contains("otra agrupacion") { tipos.append("Apoyo a otras agrupaciones.") }
         for x in tipos { d.P(x, estilo: "ListBullet") }
-        d.P("En este mes se han contabilizado un total de \(num(r.n, "servicio", "servicios"))" + (r.vol > 0 && !(aMano && o?.vol == nil) ? ", con \(num(r.vol, "voluntario activo", "voluntarios activos"))" : "") + (r.horas > 0 ? " y un total de **\(miles(r.horas)) horas** de servicio." : "."))
-        if aMano && o?.horas == nil && r.horas > 0 { d.P("Las horas corresponden solo a los partes de actividad archivados de este mes.", sz: 17) }
+        d.P("En este mes se han contabilizado un total de \(num(r.n, "servicio", "servicios"))" + (r.vol > 0 && !(aMano && o?.vol == nil) ? ", con \(r.volMin ? "al menos " : "")\(num(r.vol, "voluntario activo", "voluntarios activos"))" : "") + (r.horas > 0 ? " y un total de **\(miles(r.horas)) horas** de servicio." : "."))
+        if aMano && o?.horas == nil && r.horas > 0 && !hi { d.P("Las horas corresponden solo a los partes de actividad archivados de este mes.", sz: 17) }
         let nom = ["M": "de **mañana**", "T": "de **tarde**", "D": "de día completo (**mañana y tarde**)", "N": "de **noche**"]
         let g = ["M","T","D","N"].filter { (r.t[$0] ?? 0) > 0 }.map { "**\(r.t[$0]!)** \(nom[$0]!)" }, e = r.t["E"] ?? 0
         if guardias > 0 { d.P("De ellos, **\(guardias)** \(guardias == 1 ? "ha sido una guardia" : "han sido guardias"): \(lista(g))." + (e == 0 ? "" : e == 1 ? " El servicio restante fue un preventivo o evento." : " Los **\(e)** servicios restantes fueron preventivos y otros servicios.")) }
@@ -215,19 +217,19 @@ private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?
         d.H("Servicios destacados", 3)
         for x in propio { d.P(x) }
         for x in dest { d.P(x, estilo: "ListBullet") }
-        if propio.isEmpty && dest.isEmpty { d.P("En los partes de este mes solo constan guardias ordinarias.") }
+        if propio.isEmpty && dest.isEmpty { d.P("En los \(los) de este mes solo constan guardias ordinarias.") }
         if let mx = S.max(by: { $0.gente < $1.gente }), mx.gente > 4 { d.P("El servicio con más participación fue el del día \(mx.dia ?? 0), con \(mx.gente) voluntarios.") }
         let ti = r.san + r.gen
-        d.P(ti == 0 ? "En los partes de este mes no constan intervenciones." : "Respecto a las intervenciones, este mes se \(ti == 1 ? "realizó" : "realizaron") un total de \(num(ti, "intervención", "intervenciones")): \(num(r.san, "sanitaria", "sanitarias")) y \(num(r.gen, "general", "generales")).")
+        d.P(ti == 0 ? "En los \(los) de este mes no constan intervenciones." : "Respecto a las intervenciones, este mes se \(ti == 1 ? "realizó" : "realizaron") un total de \(num(ti, "intervención", "intervenciones")): \(num(r.san, "sanitaria", "sanitarias")) y \(num(r.gen, "general", "generales")).")
         let c = Dictionary(grouping: I, by: \.cat).mapValues(\.count).sorted { ($0.value, $1.key) > ($1.value, $0.key) }
-        let cs = c.filter { SANIT.contains($0.key) }; if !cs.isEmpty { d.P("Las sanitarias se debieron a: \(lista(cs.map { "\($0.key.lowercased()) (\($0.value))" })).") }
+        let cs = c.filter { SANIT.contains($0.key) }; if !cs.isEmpty { d.P("\(r.san > cs.map(\.value).reduce(0, +) && hi ? "Las sanitarias con parte asistencial" : "Las sanitarias") se debieron a: \(lista(cs.map { "\($0.key.lowercased()) (\($0.value))" })).") }
         // solo se citan motivos de avisos sin paciente
         var veces: [String] = []; for i in I where !i.sanitaria && i.cat != NU {
             let x = i.paciente.count > 2 || i.motivo.count < 4 || i.motivo.count > 60 ? [IN: "incendio", EL: "elemento caído en la vía pública", VE: "incidencia de tráfico", OG: "otro aviso"][i.cat] ?? i.cat : i.motivo; let y = frase(x.lowercased()); veces.append(y.prefix(1).lowercased() + y.dropFirst() + (i.dia.map { " (día \($0))" } ?? "")) }
         let nu = I.filter { $0.cat == NU }.count
-        if !veces.isEmpty || nu > 0 { d.P("En cuanto a las generales, " + (veces.isEmpty ? "" : "se acudió por: \(lista(veces))") + (nu == 0 ? "." : (veces.isEmpty ? "hubo " : ". Hubo además ") + num(nu, "aviso nulo", "avisos nulos") + ".")) }
+        if !veces.isEmpty || nu > 0 { d.P("En cuanto a las generales\(hi && r.gen > I.filter { !$0.sanitaria }.count ? " con parte asistencial" : ""), " + (veces.isEmpty ? "" : "se acudió por: \(lista(veces))") + (nu == 0 ? "." : (veces.isEmpty ? "hubo " : ". Hubo además ") + num(nu, "aviso nulo", "avisos nulos") + ".")) }
         if I.count > 1 { d.IMG(barras(c.map { ($0.key, $0.value) }, "Intervenciones por categoría"), 12, "Intervenciones de \(MES[m].lowercased()) por categoría") }
-        if r.inc == 0 { d.P("En los partes de este mes no constan incidencias de vehículos.") }
+        if r.inc == 0 { d.P("En los \(los) de este mes no constan incidencias de vehículos.") }
         else { d.P("Durante este mes \(r.inc == 1 ? "consta" : "constan") \(num(r.inc, "incidencia", "incidencias")) de vehículos" + (V.isEmpty ? "." : ":")); for v in V { d.P("\(v.veh): \(v.texto.prefix(1).lowercased() + v.texto.dropFirst())" + (v.dia.map { " (día \($0))." } ?? "."), estilo: "ListBullet") } }
     }
     return d
@@ -259,16 +261,21 @@ private func empaquetar(_ d: Doc, _ anio: Int) -> Data {
 }
 
 // MARK: Excel de control
+func nota(_ A: Analisis, _ s: Servicio) -> String {
+    let f = A.cruce == nil ? "" : s.nHist == nil ? "Solo en los partes" : s.origen.count > 1 ? "Histórico y partes" : "Solo en el histórico"
+    return [f, s.sinParte ? "Sin parte de actividad" : ""].filter { !$0.isEmpty }.joined(separator: ". ") }
 func generarExcel(_ A: Analisis, _ man: Manual) -> Data {
     enum V { case s(String), n(Double) }
     func f(_ m: Int, _ d: Int?) -> V { .s(d.map { String(format: "%02d/%02d", $0, m) } ?? "?/\(String(format: "%02d", m))") }
     var hojas: [(String, [Int], [String], [[V]])] = []
     hojas.append(("Servicios", [9,26,40,10,46,12,26,60], ["Fecha","Tipo","Denominación","Personas","Indicativos","Horas","Nota","Archivos"], A.servicios.map { s in
-        [f(s.mes, s.dia), .s(NOMBRE[s.clase]!), .s(s.titulo), .n(Double(s.gente)), .s(s.turnos.isEmpty ? s.ids.joined(separator: ", ") : s.turnos.map { "\($0.id) (\(fmt($0.fin-$0.ini)) h)" }.joined(separator: ", ")), .n((s.horas*100).rounded()/100), .s(s.sinParte ? "Sin parte de actividad" : ""), .s(s.origen.joined(separator: "\n"))] }))
+        [f(s.mes, s.dia), .s(NOMBRE[s.clase]!), .s(s.titulo), .n(Double(s.gente)), .s(s.turnos.isEmpty ? s.ids.joined(separator: ", ") : s.turnos.map { "\($0.id) (\(fmt($0.fin-$0.ini)) h)" }.joined(separator: ", ")), .n((s.horas*100).rounded()/100), .s(nota(A, s)), .s(s.origen.joined(separator: "\n"))] }))
     hojas.append(("Intervenciones", [9,12,32,70], ["Fecha","Tipo","Categoría","Archivos"], A.intervenciones.map { [f($0.mes, $0.dia), .s($0.sanitaria ? "Sanitaria" : "General"), .s($0.cat), .s($0.origen.joined(separator: "\n"))] }))
+    if let e = A.extra { for x in e { for (k, n) in [("Sanitaria", x.san), ("General", x.gen)] where n > 0 { hojas[1].3.append([f(x.mes, nil), .s(k), .s(n == 1 ? "1 sin detalle" : "\(n) sin detalle"), .s("Solo en el histórico")]) } } }
     hojas.append(("Incidencias vehículos", [9,10,70,50], ["Fecha","Vehículo","Incidencia","Archivo"], A.incidencias.map { [f($0.mes, $0.dia), .s($0.veh), .s($0.texto), .s($0.origen)] }))
+    if let e = A.extra { for x in e where x.inc > 0 { hojas[2].3.append([f(x.mes, nil), .s(""), .s(x.inc == 1 ? "1 sin detalle" : "\(x.inc) sin detalle"), .s("Solo en el histórico")]) } }
     var av = A.avisos.map { [V.s($0.origen), .s($0.texto)] }
-    for m in 1...12 { if let o = man.meses["\(m)"], o != MesManual() { av.insert([.s(MES[m]), .s("Hay datos o texto puestos a mano en el programa; mandan sobre los de los partes.")], at: 0) } }
+    for m in 1...12 { if let o = man.meses["\(m)"], o != MesManual() { av.insert([.s(MES[m]), .s("Hay datos o texto puestos a mano en el programa; mandan sobre los de los partes\(A.cruce == nil ? "" : " y el histórico").")], at: 0) } }
     hojas.append(("A revisar", [55,100], ["Archivo","Qué revisar"], av))
     let X = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>", O = "http://schemas.openxmlformats.org/", N = "xmlns=\"\(O)spreadsheetml/2006/main\""
     var z = Zip()

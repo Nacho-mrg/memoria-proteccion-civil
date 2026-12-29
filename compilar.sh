@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 VERSION=$(plutil -extract 0.version raw recursos/notas.json)
 APP="../Memoria Protección Civil.app"; T=$(mktemp -d)
-P=(); for a in arm64 x86_64; do swiftc -O -swift-version 5 -parse-as-library -target $a-apple-macos13.0 Lector.swift Memoria.swift App.swift Actualizador.swift Almacen.swift -o $T/$a & P+=($!); done; for p in $P; do wait $p; done
+P=(); for a in arm64 x86_64; do swiftc -O -swift-version 5 -parse-as-library -target $a-apple-macos13.0 Lector.swift Memoria.swift App.swift Actualizador.swift Almacen.swift Historico.swift -o $T/$a & P+=($!); done; for p in $P; do wait $p; done
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create $T/arm64 $T/x86_64 -output "$APP/Contents/MacOS/MemoriaPC"
 cp recursos/* "$APP/Contents/Resources/"

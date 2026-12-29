@@ -120,8 +120,9 @@ struct Turno: Codable { var id: String, ini: Double, fin: Double }
 struct Servicio: Codable {
     var mes: Int; var dia: Int?; var clase: String, titulo: String, notas = "", turnos: [Turno] = [], ids: [String] = []
     var ini: Double?; var fin: Double?; var origen: [String], sinParte = false
-    var horas: Double { turnos.reduce(0) { $0 + $1.fin - $1.ini } }
-    var gente: Int { Set(ids.map(persona)).count }
+    var nHist: Int? = nil, hHist: Double? = nil      // asistentes y horas del histórico, si está
+    var horas: Double { hHist ?? turnos.reduce(0) { $0 + $1.fin - $1.ini } }
+    var gente: Int { nHist ?? Set(ids.map(persona)).count }
 }
 struct Intervencion: Codable { var mes: Int; var dia: Int?; var hora: Double?; var cat: String; var motivo: String; var origen: [String]; var paciente: String; var lugar: String
     var sanitaria: Bool { SANIT.contains(cat) } }
@@ -133,6 +134,7 @@ struct Aviso: Codable { var origen: String, texto: String }
 struct Analisis: Codable {
     var anio = 0, servicios: [Servicio] = [], intervenciones: [Intervencion] = [], incidencias: [Incidencia] = [], avisos: [Aviso] = []
     var nPDF = 0, mesesConPartes: Set<Int> = []
+    var extra: [Extra]? = nil, cruce: Cruce? = nil      // lo que aporta el histórico
 }
 
 func analizar(_ raiz: URL, progreso: @escaping (Double) -> Void = { _ in }) -> Analisis {
@@ -405,19 +407,20 @@ func incidenciasDeServicio(_ s: Servicio, _ p: Parte) -> [Incidencia] {
 }
 
 // MARK: redacción
-let PUEBLOS = ["Alpedrete","Becerril","Cercedilla","Navalcarnero","Los Molinos","Moralzarzal","Collado Mediano","Collado Villalba","Collado","Móstoles","Rozas","Puerto Real","Navacerrada","Galapagar","El Escorial","Torrelodones","Villalba","San Lorenzo","Cerceda","Manzanares"]
+let PUEBLOS = ["Alpedrete","Becerril","Cercedilla","Navalcarnero","Los Molinos","Moralzarzal","Collado Mediano","Collado Villalba","Collado","Móstoles","Rozas","Puerto Real","Navacerrada","Galapagar","El Escorial","Torrelodones","Villalba","San Lorenzo","Cerceda","Manzanares","Tres Cantos","Colmenar Viejo","El Boalo","Mataelpino","El Espinar","Rivas Vaciamadrid","Villarejo de Salvanés","Getafe"]
 func frase(_ s: String) -> String {
     var t = s.limpio; let letras = t.filter(\.isLetter)
     if letras.filter(\.isUppercase).count > letras.count*6/10 { t = t.lowercased() }
     for p in PUEBLOS + ["Guadarrama","San Juan","Pilar","Domingo de Ramos","Dolores","Carnaval","Cáritas","Navidad","Reyes","Semana Santa","Agustinos","La Inmaculada","Villa de Guadarrama","IFISE","ACAR","ITV","La Jarosa","Policía Local"] {
-        t = t.replacingOccurrences(of: "(?<![\\p{L}])\(p)(?![\\p{L}])", with: p, options: [.regularExpression, .caseInsensitive, .diacriticInsensitive]) }
+        let q = p.llano.map { ["a": "[aá]", "e": "[eé]", "i": "[ií]", "o": "[oó]", "u": "[uú]"][$0] ?? String($0) }.joined()
+        t = t.replacingOccurrences(of: "(?<![\\p{L}])\(q)(?![\\p{L}])", with: p, options: [.regularExpression, .caseInsensitive]) }
     for (a, b) in [("caida","caída"),("vehiculo","vehículo"),("electrico","eléctrico"),("transito","tránsito"),("arbol","árbol"),("caritas","Cáritas"),("sincope","síncope")] { t = t.replacingOccurrences(of: a, with: b, options: .caseInsensitive) }
     t = t.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:+/-"))
     return t.prefix(1).uppercased() + t.dropFirst()
 }
 /// Lo que queda del título al quitar "guardia ordinaria de mañana…"
 func especial(_ t: String) -> String {
-    let r = t.cambia(#"(?<![\p{L}])(gua?r?dia|ordinaria|orinaria|ordimaria|ordinari\p{L}*|nocturna|ma(ñ|n)ana(ña)?|manana|tarde|rarde|noche|fin de semana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo(?!\s+de\s+ramos)|20\d\d|deportivo|JD|SA|concentraci[oó]n)(?![\p{L}])"#, " ").limpio
+    let r = t.cambia(#"(?<![\p{L}])(gua?r?dia|ordinaria|orinaria|ordimaria|ordinari\p{L}*|nocturna|ma(ñ|n)ana(ña)?|manana|tarde|rarde|noche|fin de semana|lunes|martes|mi[eé]rcoles|jueves(?!\s+santo)|viernes(?!\s+santo)|s[aá]bado(?!\s+santo)|domingo(?!\s+de\s+ramos)|20\d\d|deportivo|JD|SA|concentraci[oó]n)(?![\p{L}])"#, " ").limpio
     return r.cambia(#"^([\s/+,.\-]|(de|y|del|la|a|e)(?=\s|$))+|([\s/+,.\-]|\s(de|y|del|la))+$"#, "").cambia(#"\s*/\s*"#, " / ").limpio
 }
 func anonimo(_ s: String) -> String {      // V-10 y V-14 -> 2 voluntarios

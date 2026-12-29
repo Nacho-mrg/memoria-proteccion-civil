@@ -1,7 +1,7 @@
 {
  "name": "memoria-proteccion-civil",
  "productName": "Memoria Proteccion Civil",
- "version": "1.2.3",
+ "version": "1.2.4",
  "description": "Genera la memoria anual a partir de los partes en PDF",
  "author": "Protección Civil Guadarrama",
  "main": "app/main.js",

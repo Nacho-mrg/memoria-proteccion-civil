@@ -66,8 +66,8 @@ function mesCarpeta(s) { const t = llano(s); for (let i = 1; i <= 12; i++) if (t
 export const C_ = 'Caídas y traumatismos', SI = 'Síncopes y mareos', ET = 'Intoxicaciones etílicas', TR = 'Accidentes de tráfico', OT = 'Otras asistencias', IN = 'Incendios', NU = 'Avisos nulos', EL = 'Elementos caídos y vía pública', VE = 'Tráfico y vehículos', OG = 'Otras generales';
 export const SANIT = new Set([C_, SI, ET, TR, OT]);
 export const NOMBRE = { M: 'Guardia de mañana', T: 'Guardia de tarde', D: 'Guardia de mañana y tarde', N: 'Guardia de noche', E: 'Preventivo o evento' };
-export const totalHoras = s => s.turnos.reduce((a, t) => a + t.fin - t.ini, 0);
-export const gente = s => new Set(s.ids.map(persona)).size;
+export const totalHoras = s => s.hHist ?? s.turnos.reduce((a, t) => a + t.fin - t.ini, 0);
+export const gente = s => s.nHist ?? new Set(s.ids.map(persona)).size;
 export const fmt = d => d === Math.round(d) ? String(d) : d.toFixed(1).replace('.', ',');
 const cmp = (...k) => (a, b) => { for (const f of k) { const d = f(a) - f(b); if (d) return d; } return 0; };
 
@@ -237,7 +237,7 @@ function incidenciasDeServicio(s, p) { let ult; const o = [];
   return o; }
 
 // redacción
-export const PUEBLOS = ['Alpedrete', 'Becerril', 'Cercedilla', 'Navalcarnero', 'Los Molinos', 'Moralzarzal', 'Collado Mediano', 'Collado Villalba', 'Collado', 'Móstoles', 'Rozas', 'Puerto Real', 'Navacerrada', 'Galapagar', 'El Escorial', 'Torrelodones', 'Villalba', 'San Lorenzo', 'Cerceda', 'Manzanares'];
+export const PUEBLOS = ['Alpedrete', 'Becerril', 'Cercedilla', 'Navalcarnero', 'Los Molinos', 'Moralzarzal', 'Collado Mediano', 'Collado Villalba', 'Collado', 'Móstoles', 'Rozas', 'Puerto Real', 'Navacerrada', 'Galapagar', 'El Escorial', 'Torrelodones', 'Villalba', 'San Lorenzo', 'Cerceda', 'Manzanares', 'Tres Cantos', 'Colmenar Viejo', 'El Boalo', 'Mataelpino', 'El Espinar', 'Rivas Vaciamadrid', 'Villarejo de Salvanés', 'Getafe'];
 const PROPIOS = [...PUEBLOS, 'Guadarrama', 'San Juan', 'Pilar', 'Domingo de Ramos', 'Dolores', 'Carnaval', 'Cáritas', 'Navidad', 'Reyes', 'Semana Santa', 'Agustinos', 'La Inmaculada', 'Villa de Guadarrama', 'IFISE', 'ACAR', 'ITV', 'La Jarosa', 'Policía Local'];
 const VOC = { a: '[aá]', e: '[eé]', i: '[ií]', o: '[oó]', u: '[uú]' }, sinTilde = p => llano(p).replace(/[aeiou]/g, c => VOC[c]);
 const REPROPIOS = PROPIOS.map(p => [new RegExp(`(?<!\\p{L})${sinTilde(p)}(?!\\p{L})`, 'giu'), p]);
@@ -249,7 +249,7 @@ export function frase(s) {
   t = t.replace(RECORTE, ''); return t.charAt(0).toUpperCase() + t.slice(1);
 }
 export function especial(t) {
-  const r = limpio(t.replace(/(?<!\p{L})(gua?r?dia|ordinaria|orinaria|ordimaria|ordinari\p{L}*|nocturna|ma(ñ|n)ana(ña)?|manana|tarde|rarde|noche|fin de semana|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo(?!\s+de\s+ramos)|20\d\d|deportivo|JD|SA|concentraci[oó]n)(?!\p{L})/giu, ' '));
+  const r = limpio(t.replace(/(?<!\p{L})(gua?r?dia|ordinaria|orinaria|ordimaria|ordinari\p{L}*|nocturna|ma(ñ|n)ana(ña)?|manana|tarde|rarde|noche|fin de semana|lunes|martes|mi[eé]rcoles|jueves(?!\s+santo)|viernes(?!\s+santo)|s[aá]bado(?!\s+santo)|domingo(?!\s+de\s+ramos)|20\d\d|deportivo|JD|SA|concentraci[oó]n)(?!\p{L})/giu, ' '));
   return limpio(r.replace(/^([\s/+,.\-]|(de|y|del|la|a|e)(?=\s|$))+|([\s/+,.\-]|\s(de|y|del|la))+$/gi, '').replace(/\s*\/\s*/g, ' / '));
 }
 function anonimo(s) { const id = '(?<![A-Za-z])(?:DELTA|VICTOR|ECO|[DVE])[\\s\\-_]*\\d{1,2}-?(?!\\d)'; return s.replace(new RegExp(`${id}(?:(?:\\s*,\\s*|\\s+y\\s+|\\s+)${id})*`, 'gi'), m => { const n = new Set(indicativos(m).map(persona)).size; return n === 1 ? 'un voluntario' : `${n} voluntarios`; }); }

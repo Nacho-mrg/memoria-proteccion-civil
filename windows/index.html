@@ -6,11 +6,12 @@
  <h1 id="tit">Arrastra aquí la carpeta del año</h1>
  <p id="sub">Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y el Excel de control.</p>
  <div id="marcha" hidden><div id="riel"><i id="nivel"></i></div><span id="pct"></span></div>
- <button id="elegir" class="p">Elegir carpeta…</button><p id="err" role="alert" hidden></p>
+ <div id="botones"><button id="elegir" class="p">Elegir carpeta…</button><button id="hmas">Añadir histórico en Excel…</button></div><p id="err" role="alert" hidden></p>
  <section id="guardadas" hidden aria-labelledby="gt"><h2 id="gt">Carpetas guardadas</h2><p>Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.</p><ul id="lg"></ul></section>
+ <section id="hist" hidden aria-labelledby="ht"><h2 id="ht">Histórico de la aplicación</h2><p>Completa la memoria de cada carpeta sin contar dos veces lo que ya está en los partes.</p><div class="hf"><div class="s"><b id="hn"></b><small id="hd"></small></div><select id="ha" aria-label="Memoria de un año solo con el histórico"></select><button id="hc">Actualizar…</button><button id="hq">Quitar</button></div></section>
 </div></main>
 <section id="res" hidden>
- <header><img class="logo" alt="Protección Civil Guadarrama"><div class="s"><h1 id="creada"></h1><div id="ruta"></div></div><button id="bg" class="p">Guardar Word y Excel</button><button id="bw" class="p">Abrir Word</button><button id="bx">Abrir Excel</button><button id="bv">Ver en la carpeta</button><button id="otra">Otra carpeta…</button></header>
+ <header><img class="logo" alt="Protección Civil Guadarrama"><div class="s"><h1 id="creada"></h1><div id="ruta"></div><div id="fuente"></div></div><button id="bg" class="p">Guardar Word y Excel</button><button id="bw" class="p">Abrir Word</button><button id="bx">Abrir Excel</button><button id="bv">Ver en la carpeta</button><button id="otra">Otra carpeta…</button></header>
  <p id="err2" role="alert" hidden></p>
  <div id="cifras"></div>
  <nav role="tablist" aria-label="Vistas"><button role="tab" data-v="ano">El año</button><button role="tab" data-v="falta">Guardias sin parte <span id="nf"></span></button><button role="tab" data-v="datos">Corregir datos</button></nav>
@@ -19,7 +20,7 @@
    <div class="cab"><h2>Cuadrante</h2><ul class="ley"><li><i class="c-g"></i>Guardia</li><li><i class="c-e"></i>Preventivo o evento</li><li><i class="c-f"></i>Guardia sin parte</li></ul></div>
    <div id="cuad"></div><p id="dia" aria-live="polite"></p>
    <div class="dos"><div><div class="cab"><h2 id="tm"></h2><div class="seg" id="medida" role="group" aria-label="Qué mostrar por meses"></div></div><div id="meses"></div></div>
-   <div><div class="cab"><h2>Motivos de las intervenciones</h2></div><div id="motivos"></div></div></div>
+   <div><div class="cab"><h2>Motivos de las intervenciones</h2></div><div id="motivos"></div><p id="mas" class="g"></p></div></div>
   </div>
   <div id="v-falta" role="tabpanel" hidden><p id="ftxt"></p><div id="flista"></div></div>
   <div id="v-datos" role="tabpanel" hidden><p class="g" id="info"></p><table id="tabla"></table><div class="f b" id="ant"></div><div class="f b"><label for="mes">Texto propio en «Servicios destacados» de</label><select id="mes"></select></div><textarea id="texto" aria-label="Texto propio del mes"></textarea></div>
@@ -30,7 +31,7 @@
 <div id="globo" hidden></div>
 <dialog id="dn" aria-labelledby="dnt"><img class="logo" alt=""><h2 id="dnt">Notas de parche</h2><div class="lista" id="ln"></div><div class="f"><button id="dnc" class="p">Cerrar</button></div></dialog>
 <dialog id="da" aria-labelledby="dat"><img class="logo" alt=""><h2 id="dat"></h2><p id="dap" class="g"></p><div class="lista" id="la"></div><progress id="dag" max="1" hidden></progress><div class="f"><button id="dac">Cerrar</button><button id="dai" class="p" hidden>Instalar ahora</button></div></dialog>
-<dialog id="dq" aria-labelledby="dqt"><h2 id="dqt"></h2><p class="g">Se borra la copia guardada aquí. La carpeta original no se toca.</p><div class="f"><button id="dqc">Cancelar</button><button id="dqs" class="r">Quitar</button></div></dialog>
+<dialog id="dq" aria-labelledby="dqt"><h2 id="dqt"></h2><p class="g" id="dqp"></p><div class="f"><button id="dqc">Cancelar</button><button id="dqs" class="r">Quitar</button></div></dialog>
 <dialog id="dj" aria-labelledby="djt"><img class="logo" alt=""><div id="dj1"><h2 id="djt">Ajustes</h2><h3>Carpetas guardadas</h3><p class="g" id="djo"></p><h3>Desinstalar</h3><p class="g">Quita la aplicación de este equipo junto con todo lo que tiene guardado dentro.</p><button id="djd" class="r">Desinstalar la aplicación…</button><div class="f"><button id="djc" class="p">Cerrar</button></div></div>
-<div id="dj2" hidden><h2>¿Desinstalar y borrar todo?</h2><h3>Se borrará y no se podrá recuperar:</h3><ul><li>La aplicación.</li><li id="djn"></li><li>Las cifras y los textos corregidos a mano.</li><li>Los ajustes y archivos temporales.</li></ul><h3>Se queda como está:</h3><ul><li>Tus carpetas originales de partes.</li><li>Los Word y Excel que hayas guardado.</li><li>El instalador, si aún lo tienes en Descargas.</li></ul><p id="dje" role="alert" hidden></p><div class="f"><button id="djx">Cancelar</button><button id="djs" class="r">Desinstalar y borrar todo</button></div></div></dialog>
+<div id="dj2" hidden><h2>¿Desinstalar y borrar todo?</h2><h3>Se borrará y no se podrá recuperar:</h3><ul><li>La aplicación.</li><li id="djn"></li><li>Las cifras y los textos corregidos a mano.</li><li>Los ajustes y archivos temporales.</li></ul><h3>Se queda como está:</h3><ul><li>Tus carpetas originales de partes.</li><li>Los Word y Excel que hayas guardado y el Excel del histórico.</li><li>El instalador, si aún lo tienes en Descargas.</li></ul><p id="dje" role="alert" hidden></p><div class="f"><button id="djx">Cancelar</button><button id="djs" class="r">Desinstalar y borrar todo</button></div></div></dialog>
 <script type="module" src="app.js"></script></body></html>

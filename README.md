@@ -8,7 +8,7 @@ Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. 
 
 ![Panel con el cuadrante del año](capturas/panel.png)
 
-*Las capturas están hechas con partes ficticios.*
+*Las capturas están hechas con datos ficticios.*
 
 ## Descargar
 
@@ -48,6 +48,22 @@ Al meter una carpeta, la aplicación guarda dentro una copia de los partes. La p
 
 Es una copia: si añades partes a la carpeta original, vuelve a meterla y la copia se actualizará. Con «Quitar» se borra la copia, no la carpeta original.
 
+### Histórico en Excel
+
+Si la agrupación apunta sus servicios en su propia aplicación, exporta el histórico a Excel y añádelo con «Añadir histórico en Excel…», o arrástralo a la ventana. Se guarda dentro y completa la memoria de cualquier año que abarque.
+
+Lo que esté a la vez en el histórico y en los partes se cuenta una sola vez:
+
+- **Servicios y horas:** manda el histórico. Un parte que coincide en día y hora no suma otro servicio. Si un parte no está en el histórico, se añade.
+- **Intervenciones e incidencias:** se toman de los partes, que traen el detalle, y del histórico solo se añaden las que falten.
+- **Voluntarios:** el histórico dice cuántos fueron, no quiénes. Por eso la memoria habla de «al menos» tantos voluntarios activos cuando faltan partes.
+
+Con «Memoria sin partes» se hace la de un año solo con el histórico. Los totales del año anterior también salen de él, salvo que los escribas a mano.
+
+Cuando tengas un Excel más reciente, pulsa «Actualizar…». Sustituye lo guardado en las fechas que abarca y conserva el resto. El Excel tiene que llevar, al menos, las columnas `fecha`, `tipo`, `hora_inicio`, `hora_fin` y `total_asistentes`.
+
+Las cifras escritas en «Corregir datos» mandan sobre todo lo demás. Las diferencias entre partes e histórico, las horas imposibles y los posibles duplicados salen en la hoja «A revisar».
+
 ### Qué partes lee
 
 - Partes de actividad de voluntarios.
@@ -69,7 +85,7 @@ El día de un asistencial se toma de la fecha escrita dentro del parte. Usa una 
 
 ### Guardias sin parte
 
-El panel señala las guardias de las que hay un parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Si de una guardia no hay ningún papel en la carpeta, la aplicación no puede saber que existió.
+El panel señala las guardias de las que hay un parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Si de una guardia no hay ningún papel en la carpeta, la aplicación no puede saber que existió, salvo que conste en el histórico.
 
 ## Actualizar
 
@@ -83,7 +99,7 @@ Cada versión va firmada y la aplicación rechaza cualquier descarga que no coin
 
 ## Desinstalar
 
-En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicación, las copias de las carpetas, las cifras corregidas a mano y los archivos temporales. Tus carpetas originales, los Word y Excel que hayas guardado y el instalador descargado se quedan como están.
+En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicación, las copias de las carpetas, el histórico, las cifras corregidas a mano y los archivos temporales. Tus carpetas originales, los Word y Excel que hayas guardado y el instalador descargado se quedan como están.
 
 ## Código
 
@@ -93,13 +109,14 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `Memoria.swift` | Creación del Word y del Excel (Mac) |
 | `App.swift` | Ventana de la aplicación (Mac) |
 | `Almacen.swift` | Carpetas guardadas, ajustes y desinstalación (Mac) |
+| `Historico.swift` | Lectura del histórico en Excel y cruce con los partes (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -123,7 +140,7 @@ npx electron .
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.4 "Primer cambio" "Segundo cambio"
+./publicar.sh 1.2.5 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.
@@ -132,7 +149,7 @@ Hacen falta permiso en este repositorio y la clave privada de publicación, que 
 
 Los partes contienen datos personales y de salud, y la aplicación guarda una copia sin cifrar en la cuenta de usuario del ordenador. En un equipo compartido o que vayas a dejar de usar, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
-No subas a este repositorio partes, memorias ni archivos Excel, tampoco como ejemplo en una incidencia.
+No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 
 ## Versión anterior (1.2.0)
 

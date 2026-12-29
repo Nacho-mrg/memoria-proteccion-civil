@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.2.4",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Histórico en Excel: añade el que exporta la aplicación de la agrupación y la memoria sale completa. Lo que ya está en los partes no se cuenta dos veces.",
+   "Puedes hacer la memoria de un año solo con el histórico, sin partes, y los totales del año anterior se rellenan solos.",
+   "«Guardias sin parte» señala también las guardias del histórico de las que falta el parte de actividad.",
+   "Corregido: «Viernes Santo» y las tildes de algunos pueblos en los servicios destacados."
+  ]
+ },
+ {
   "version": "1.2.3",
   "fecha": "2026-12-29",
   "cambios": [
