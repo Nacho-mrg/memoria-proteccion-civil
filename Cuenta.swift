@@ -22,7 +22,7 @@ final class Cuenta: @unchecked Sendable {
     static let TEXTO = ["INVALID_LOGIN_CREDENTIALS": "El correo o la contraseña no son correctos.", "INVALID_PASSWORD": "El correo o la contraseña no son correctos.", "EMAIL_NOT_FOUND": "El correo o la contraseña no son correctos.", "INVALID_EMAIL": "Ese correo no es válido.", "MISSING_EMAIL": "Escribe tu correo.", "USER_DISABLED": "Tu cuenta está desactivada. Habla con quien administra las cuentas.", "USER_NOT_FOUND": "Tu cuenta ya no existe. Habla con quien administra las cuentas.",
         "TOO_MANY_ATTEMPTS_TRY_LATER": "Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.", "RESET_PASSWORD_EXCEED_LIMIT": "Se han pedido demasiados correos. Espera un rato y vuelve a probar.", "WEAK_PASSWORD": "Esa contraseña es demasiado fácil. Prueba con otra más larga.", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS": "Esa contraseña no cumple las condiciones de la agrupación. Prueba con otra más larga, con letras y números.", "TOKEN_EXPIRED": "La sesión ha caducado o la contraseña ha cambiado. Vuelve a entrar.", "INVALID_REFRESH_TOKEN": "La sesión ha caducado. Vuelve a entrar."]
     var ahora: () -> Double = { Date().timeIntervalSince1970 }
-    private var s: Entrando?, ficha: String?      // s: lo que se sabe mientras se entra; ficha: permiso de la última comprobación
+    private var s: Entrando?, ficha: String?, dada = 0.0, suya: String?      // s: lo que se sabe mientras se entra; ficha: permiso de la última comprobación
     private let conf = (try? JSONDecoder().decode(Conf.self, from: recurso("cuentas.json"))) ?? Conf(clave: "", pines: "")
     private var base: String? {
         #if PRUEBAS
@@ -53,6 +53,13 @@ final class Cuenta: @unchecked Sendable {
     private func subePin(_ pin: String, _ id: String?) async throws { try Caja.apunta { $0.porSubir = true }; guard let id, let u = Caja.uid else { return }; let h = Huella(pin)
         if let d = try? JSONEncoder().encode(h), let (_, n) = try? await pide(nube(u, id), "PUT", d, 8), n == 200 { try Caja.apunta { $0.porSubir = false; $0.idPin = h.id } } }
 
+    /// Dónde está la base de datos
+    var datos: String { base ?? conf.pines }
+    /// Permiso para leer y escribir en la base de datos. Dura una hora; se renueva antes
+    func permiso() async throws -> String { guard Caja.abierta else { throw Malo(texto: "La aplicación está bloqueada.") }; let d = ahora() - dada
+        if ficha == nil || suya != Caja.uid || d > 3000 || d < 0, let m = try await comprueba() { throw Malo(texto: m) }
+        guard let f = ficha else { throw Malo(red: true, texto: "No se ha podido conectar. Comprueba la conexión a internet.") }; return f }
+
     // MARK: pasos
     private func con(_ f: () async throws -> Respuesta) async -> Respuesta { do { return try await f() } catch { return Respuesta(error: error.localizedDescription) } }
     private func anota(_ r: String) throws { try Caja.escribe("sesion", JSONEncoder().encode(Sesion(refresco: r, visto: ahora()))) }
@@ -61,7 +68,7 @@ final class Cuenta: @unchecked Sendable {
     private func pantallaPin(_ e: String = "") -> Respuesta { guard let u = Caja.ultimo else { return Respuesta(paso: .entrar, error: e) }; return Caja.elige(u) == .lista && Caja.valePin ? Respuesta(paso: .pin, correo: Caja.correo, error: e) : fuera(e) }
     private func quien() throws -> Entrando { guard let s else { throw Malo(texto: "Vuelve a entrar con tu contraseña.") }; return s }
     private func pidePin(_ s: Entrando) -> Respuesta { Respuesta(paso: s.pin != nil && !s.olvidado ? .ponPin : .crearPin, correo: s.correo) }      // con PIN en la nube se usa ese; si no, se crea
-    private func listo(_ s: Entrando) throws -> Respuesta { try Caja.apunta { $0.correo = s.correo; $0.fallos = 0; $0.fuera = false }; try Caja.recuerda(); if let r = s.refresco { try anota(r) }; return abierta() }
+    private func listo(_ s: Entrando) throws -> Respuesta { try Caja.apunta { $0.correo = s.correo; $0.fallos = 0; $0.fuera = false }; try Caja.recuerda(); if let r = s.refresco { try anota(r) }; if let i = s.id { ficha = i; dada = ahora(); suya = s.uid }; return abierta() }
     /// Con la cuenta ya comprobada: qué falta para abrir lo guardado
     private func sigue() throws -> Respuesta { let s = try quien(); if s.cambiar { return Respuesta(paso: .cambiar, correo: s.correo) }
         switch Caja.elige(s.uid) {
@@ -77,7 +84,7 @@ final class Cuenta: @unchecked Sendable {
     private func comprueba() async throws -> String? { ficha = nil
         guard let x = (try? Caja.lee("sesion")).flatMap({ $0 }).flatMap({ try? JSONDecoder().decode(Sesion.self, from: $0) }) else { try Caja.apunta { $0.fuera = true }; return "Vuelve a entrar con tu contraseña." }
         do { let r = try await llama("\(base ?? "https://securetoken.googleapis.com")/v1/token", ["grant_type": "refresh_token", "refresh_token": x.refresco]); if !Caja.abierta { return nil }
-            guard r["user_id"] as? String == Caja.uid, let n = r["refresh_token"] as? String else { throw Malo(codigo: "TOKEN_EXPIRED", texto: Self.TEXTO["TOKEN_EXPIRED"]!) }; try anota(n); ficha = r["id_token"] as? String; return nil
+            guard r["user_id"] as? String == Caja.uid, let n = r["refresh_token"] as? String else { throw Malo(codigo: "TOKEN_EXPIRED", texto: Self.TEXTO["TOKEN_EXPIRED"]!) }; try anota(n); ficha = r["id_token"] as? String; dada = ahora(); suya = Caja.uid; return nil
         } catch let e as Malo { if !Caja.abierta { return nil }; if Self.ECHA.contains(e.codigo) { try Caja.apunta { $0.fuera = true }; return e.texto }
             let d = ahora() - x.visto; return d >= -3600 && d <= Self.DIAS*86400 ? nil : "Hace más de \(Int(Self.DIAS)) días que no se comprueba tu cuenta. Conéctate a internet y vuelve a entrar." } }
 

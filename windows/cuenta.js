@@ -9,7 +9,7 @@ const ECHA = ['USER_DISABLED', 'USER_NOT_FOUND', 'TOKEN_EXPIRED', 'INVALID_REFRE
 const malPin = p => !/^\d{6}$/.test(p) ? 'El PIN tiene que tener 6 cifras.' : /^(\d)\1+$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p) ? 'Ese PIN es demasiado fácil. Elige otro.' : '';
 const malClave = c => [...c].length < MINIMO ? `La contraseña nueva tiene que tener al menos ${MINIMO} caracteres.` : '';
 module.exports = ({ caja, pide, conf, base, ahora = () => Date.now() }) => {
-  let s = null, ficha = null;            // lo que se sabe mientras se entra: { uid, correo, clave, antes, refresco, id, olvidado, pin }; ficha: permiso de la última comprobación
+  let s = null, ficha = null, dada = 0, suya = null;            // lo que se sabe mientras se entra: { uid, correo, clave, antes, refresco, id, olvidado, pin }; ficha: permiso de la última comprobación
   // huella del PIN en la nube. Si no se puede leer o subir, se sigue con el PIN de este equipo y se intenta en otra ocasión
   const huella = (pin, sal, n) => crypto.pbkdf2Sync(Buffer.from(pin), Buffer.from(sal, 'base64'), n, 32, 'sha256'), hazHuella = pin => { const sal = crypto.randomBytes(32).toString('base64'); return { id: crypto.randomUUID(), sal, vueltas: VUELTAS, huella: huella(pin, sal, VUELTAS).toString('base64') }; };
   const esPin = (pin, r) => /^\d{6}$/.test(pin) && crypto.timingSafeEqual(huella(pin, r.sal, r.vueltas), Buffer.from(r.huella, 'base64'));
@@ -32,15 +32,18 @@ module.exports = ({ caja, pide, conf, base, ahora = () => Date.now() }) => {
     if (caja.sinPin()) caja.apunta({ fallos: 0 });      // ha entrado con su cuenta: vuelve a tener intentos
     return { paso: 'recupera', correo: s.correo }; }      // la contraseña se cambió fuera de la aplicación: lo guardado solo se abre con el PIN
   const pidePin = () => ({ paso: s.pin && !s.olvidado ? 'ponPin' : 'crearPin', correo: s.correo });      // con PIN en la nube se usa ese; si no, se crea
-  function listo() { caja.apunta({ correo: s.correo, fallos: 0, fuera: false }); caja.recuerda(); if (s.refresco) apunta(s.refresco); return abierta(); }
+  function listo() { caja.apunta({ correo: s.correo, fallos: 0, fuera: false }); caja.recuerda(); if (s.refresco) apunta(s.refresco); if (s.id) { ficha = s.id; dada = ahora(); suya = s.uid; } return abierta(); }
   // la cuenta sigue activa. Sin conexión vale lo comprobado en los últimos días
   async function comprueba() { ficha = null;
     let x = null; try { x = caja.json('sesion'); } catch {} if (!x?.refresco) { caja.apunta({ fuera: true }); return 'Vuelve a entrar con tu contraseña.'; }
-    try { const r = await llama(`${base?.sesion ?? 'https://securetoken.googleapis.com'}/v1/token`, { grant_type: 'refresh_token', refresh_token: x.refresco }); if (!caja.abierta()) return ''; if (r.user_id !== caja.uid()) throw Object.assign(new Error(TEXTO.TOKEN_EXPIRED), { codigo: 'TOKEN_EXPIRED' }); apunta(r.refresh_token); ficha = r.id_token; return ''; }
+    try { const r = await llama(`${base?.sesion ?? 'https://securetoken.googleapis.com'}/v1/token`, { grant_type: 'refresh_token', refresh_token: x.refresco }); if (!caja.abierta()) return ''; if (r.user_id !== caja.uid()) throw Object.assign(new Error(TEXTO.TOKEN_EXPIRED), { codigo: 'TOKEN_EXPIRED' }); apunta(r.refresh_token); ficha = r.id_token; dada = ahora(); suya = caja.uid(); return ''; }
     catch (e) { if (!caja.abierta()) return ''; if (ECHA.includes(e.codigo)) { caja.apunta({ fuera: true }); return e.message; } const d = ahora() - x.visto; return d >= -36e5 && d <= DIAS * 864e5 ? '' : `Hace más de ${DIAS} días que no se comprueba tu cuenta. Conéctate a internet y vuelve a entrar.`; } }
   const pantallaPin = (error = '') => caja.elige(caja.ultimo()) === 'lista' && caja.valePin() ? { paso: 'pin', correo: caja.correo(), error } : fuera(error);
   const con = f => async (...a) => { try { return await f(...a); } catch (e) { return { error: e.message }; } };
+  let pidiendo = null;
   return {
+    // permiso para leer y escribir en la base de datos. Dura una hora; se renueva antes
+    permiso: async () => { if (!caja.abierta()) throw new Error('La aplicación está bloqueada.'); if (!ficha || suya !== caja.uid() || ahora() - dada > 30e5 || ahora() < dada) { const m = await (pidiendo ??= comprueba().finally(() => { pidiendo = null; })); if (m) throw new Error(m); } if (!ficha) throw Object.assign(new Error('No se ha podido conectar. Comprueba la conexión a internet.'), { red: true }); return ficha; },
     arrancar: con(() => { const u = caja.ultimo(); return u ? pantallaPin() : { paso: 'entrar', correo: '' }; }),
     entrar: con(async (correo, clave, olvidado) => { correo = String(correo).trim(); clave = String(clave); if (!correo || !clave) return { error: 'Escribe el correo y la contraseña.' };
       const r = await firma(correo, clave), u = (await cuentas('lookup', { idToken: r.idToken })).users?.[0] ?? {};

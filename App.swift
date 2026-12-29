@@ -38,12 +38,12 @@ final class Modelo: ObservableObject {
     @MainActor private func ocupa(_ si: Bool) { Cerrojo.uno.ocupada = si }
     @MainActor func abrir(_ u: URL) {
         var dir: ObjCBool = false
-        guard !ocupado, Cerrojo.uno.paso == .abierta else { return }
+        guard !ocupado, Cerrojo.uno.paso == .abierta, Centro.uno.acc?.partes == true, Centro.uno.donde == .inicio else { return }
         if u.pathExtension.lowercased() == "xlsx" { meterHistorico(u); return }
         guard FileManager.default.fileExists(atPath: u.path, isDirectory: &dir), dir.boolValue else { informe = nil; error = "Eso no es una carpeta ni un Excel. Arrastra la carpeta del año con los partes dentro o el histórico en Excel."; return }
         leer(u, { p in (analizar(u, progreso: p), false) }, portada: { portadaDe(u) }, destino: u.deletingLastPathComponent()) { a in
             do { try Almacen.guarda(u, a) } catch { DispatchQueue.main.async { self.error = "Los partes se han leído, pero no se ha podido guardar la copia de la carpeta: \(error.localizedDescription)" } }
-            DispatchQueue.main.async { self.recargar() } }
+            DispatchQueue.main.async { self.recargar(); Centro.uno.copia() } }
     }
     /// Abre una carpeta guardada. Si la leyó esta misma versión, no hace falta volver a leer los partes.
     @MainActor func abrir(_ f: Ficha) {
@@ -51,8 +51,8 @@ final class Modelo: ObservableObject {
         let d = URL(fileURLWithPath: f.origen).deletingLastPathComponent(), hay = FileManager.default.fileExists(atPath: d.path)
         leer(URL(fileURLWithPath: f.origen), { p in try Almacen.comprueba(f); if let l = Almacen.lectura(f) { return (l, true) }; return (analizar(Almacen.fuentes(f), progreso: p), false) }, portada: { Almacen.portada(f) }, destino: hay ? d : nil) { Almacen.guardaLectura(f, $0) }
     }
-    func meterHistorico(_ u: URL) {
-        do { hist = try Historico.meter(u); histAlterado = false; error = ""; recombinar() } catch { self.error = "No se ha añadido el histórico. " + error.localizedDescription } }
+    @MainActor func meterHistorico(_ u: URL) {
+        do { hist = try Historico.meter(u); histAlterado = false; error = ""; recombinar(); Centro.uno.copia() } catch { self.error = "No se ha añadido el histórico. " + error.localizedDescription } }
     func quitarHistorico() { Historico.quitar(); hist = nil; histAlterado = false; error = "" }
     func quitarAlteradas() { Almacen.quitaAlteradas(); recargar() }
     private func recombinar() { if A != nil, let l = leida { A = combinar(l, hist, excluir: man.sinGente == true) } }
@@ -148,7 +148,7 @@ struct Cuadrante: View { let A: Analisis; @State private var sel = ""
             }.buttonStyle(.plain).help(t).accessibilityLabel(t) } }
 }
 struct Vista: View {
-    @StateObject var M = Modelo(); @ObservedObject var C = Cerrojo.uno; var suelta = false; @State private var encima = false; @State private var mesTexto = 1; @State var pestana = 0; @State private var quitar: Ficha?; @State private var quitarH = false; @State private var medida = 0; @State private var periodo = false
+    @StateObject var M = Modelo(); @ObservedObject var C = Cerrojo.uno; @ObservedObject var F = Centro.uno; var suelta = false; @State private var encima = false; @State private var mesTexto = 1; @State var pestana = 0; @State private var quitar: Ficha?; @State private var quitarH = false; @State private var medida = 0; @State private var periodo = false
     func campo(_ m: Int, _ k: WritableKeyPath<MesManual, Int?>) -> Binding<Int?> {
         Binding(get: { M.man.meses["\(m)"]?[keyPath: k] }, set: { var x = M.man.meses["\(m)"] ?? MesManual(); x[keyPath: k] = $0; M.man.meses["\(m)"] = x == MesManual() ? nil : x }) }
     func ant(_ k: WritableKeyPath<Anterior, Int?>) -> Binding<Int?> {
@@ -157,18 +157,24 @@ struct Vista: View {
     @State private var bajo = false; @State private var ancho = false      // caben dos columnas
     var body: some View {
         GeometryReader { g in let e = escala(g.size), _ = (ESC = e); VStack(spacing: 0) { Group {
-            if C.paso != .abierta && !suelta { Bloqueo() } else if let A = M.A { resultado(A) } else { inicio } }.id(e)
+            if C.paso != .abierta && !suelta { Bloqueo() } else if F.donde == .formacion { VistaFormacion() } else if F.donde == .admin { VistaAdmin() } else if F.acc?.partes != true { sinPartes } else if let A = M.A { resultado(A) } else { inicio } }.id(e)
             Pie(esc: e)
         }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280; bajo = g.size.height < 720 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280; bajo = $0.height < 720 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
         .onDrop(of: [.fileURL], isTargeted: $encima) { p in
             _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { M.abrir(u) } } }; return true }
         .onOpenURL { M.abrir($0) }
         .task { if !suelta, C.paso == .preparando { await C.arrancar() } }
-        .onChange(of: C.paso) { p in if p == .abierta { M.entra() } else { periodo = false; quitar = nil; quitarH = false } }
+        .onChange(of: C.paso) { p in if p == .abierta { M.entra(); Task { await F.comprueba() } } else { periodo = false; quitar = nil; quitarH = false; F.cierraDialogos() } }
         .sheet(isPresented: $periodo) { Informe(M: M, cerrar: { periodo = false }, per: ultimo) }
     }
     /// El último mes con datos
     var ultimo: Periodo { Periodo.mes[((1...12).last { m in M.A.map { !final($0, m, M.man).vacio } ?? false } ?? 1) - 1] }
+    /// El botón de formación, en la esquina de la pantalla de inicio
+    @ViewBuilder var botonFormacion: some View { if F.acc?.formacion == true { Button("Centro de formación") { F.abreFormacion() }.buttonStyle(Boton()).font(.system(size: 15*ESC)).padding(16) } }
+    /// Quien no tiene permiso de partes: solo formación, o nada
+    var sinPartes: some View { VStack(spacing: 14) { Logo(alto: 270)
+        if let a = F.acc { if !a.formacion || a.error != nil { Text(a.error ?? "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.").font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
+    }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .topTrailing) { botonFormacion }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity) }
     var inicio: some View {
         VStack(spacing: 12) {
             Logo(alto: M.ocupado ? 290 : hayLista && M.hist != nil ? 104 : hayLista ? 160 : M.hist != nil ? 200 : 270).padding(.bottom, hayLista || M.hist != nil ? 2 : 14)
@@ -185,7 +191,7 @@ struct Vista: View {
             if hayLista { lista }
             if let h = M.hist, !M.ocupado { historico(h) }
         }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) { botonFormacion }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.frame(maxWidth: 620*ESC).fixedSize(horizontal: false, vertical: true) }
     var hayLista: Bool { !M.guardadas.isEmpty && !M.ocupado }
@@ -320,6 +326,7 @@ struct Principal: App {
 #if PRUEBAS      // consola y capturas: solo al compilar con -D PRUEBAS. La aplicación publicada siempre pide la cuenta
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let arg = CommandLine.arguments, H = arg.firstIndex(of: "--historico").flatMap { try? leerHistorico(Data(contentsOf: URL(fileURLWithPath: arg[$0+1])), "historico.xlsx") }, P = analizar(c) { _ in }, A = combinar(P, H); if arg.contains("--minimo") { Cerrojo.uno.opciones.minimo = 40 }
+    Centro.uno.acc = Acceso(admin: true, partes: true, formacion: true, cursos: true)
     let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
     for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640), ("g1", 1728, 1080), ("g2", 1728, 1080), ("g3", 1728, 1080), ("g6", 1728, 1080), ("x1", 2560, 1410), ("x6", 2560, 1410), ("t2", 1080, 860), ("t3", 1080, 860), ("t4", 1080, 860), ("t5", 940, 640), ("u2", 1728, 1080), ("u3", 1728, 1080), ("u4", 1728, 1080), ("p9", 520, 360)] {
         let k = n.last!, G = n.hasPrefix("g") || n.hasPrefix("x"); let M = Modelo(); M.hist = (G && k == "6") || n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" || (G && k == "6") ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; let N = n.hasPrefix("t") || n.hasPrefix("u") || n == "p9"; if N || (G && k != "6") || n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; M.leida = P; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.pdf = M.word; M.excel = M.word }; M.carpeta = c }

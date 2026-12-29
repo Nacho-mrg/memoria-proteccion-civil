@@ -83,8 +83,8 @@ extension Historico {
     static func meter(_ u: URL) throws -> Historico {
         var h = try leerHistorico(Data(contentsOf: u), u.lastPathComponent); let a = h.filas.first!.fecha, b = h.filas.last!.fecha, ids = Set(h.filas.map(\.id))
         if let v = try? cargar() { h.filas = (h.filas + v.filas.filter { ($0.fecha < a || $0.fecha > b) && !ids.contains($0.id) }).sorted { ($0.fecha, $0.ini, $0.id) < ($1.fecha, $1.ini, $1.id) } }
-        try Caja.escribe("historico", JSONEncoder().encode(h)); return h }
-    static func quitar() { Caja.borra("historico") }
+        try Caja.escribe("historico", JSONEncoder().encode(h)); try Caja.escribe("excel", Data(contentsOf: u)); try Caja.escribe("excelNombre", JSONEncoder().encode(Nube.Excel(nombre: u.lastPathComponent, fecha: ISO8601DateFormatter().string(from: Date())))); return h }
+    static func quitar() { for n in ["historico", "excel", "excelNombre"] { Caja.borra(n) } }
     /// Totales de un año, o de un mes. El año, solo si están los doce meses
     func totales(_ a: Int, _ m: Int? = nil, excluir: Bool) -> Anterior? {
         let t = filas.filter { $0.a == a && (m == nil || $0.mes == m) }, f = excluir ? t.filter { $0.n > 0 } : t; guard Set(t.map(\.mes)).count == (m == nil ? 12 : 1) else { return nil }

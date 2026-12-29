@@ -2,9 +2,9 @@
 
 # PC Administración
 
-Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos.
+Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos. Desde la 2.1.0.0 tiene un centro de formación, con el material y los test de cada mes.
 
-Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a internet para comprobar tu cuenta (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
+Los partes se leen y se guardan en tu ordenador. Solo salen de él si el administrador activa la copia en Firebase, y entonces se cifran antes de subirlos. La aplicación se conecta a internet para comprobar tu cuenta, para la formación y la copia (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
 
 ![Panel con el cuadrante del año](capturas/panel.png)
 
@@ -99,6 +99,31 @@ Puede haber servicios en el histórico sin ningún asistente apuntado. Suman com
 
 Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
+### Centro de formación
+
+Se abre con el botón de la pantalla de inicio. A la izquierda están los doce meses del año y a la derecha los temas del mes, cada uno con su material y su test.
+
+- **Quien tiene acceso a la formación** abre el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
+- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno.
+- **El administrador** ve además los resultados de todos. Cuando alguien ya ha hecho un test, no se puede cambiar hasta que el administrador borre las respuestas.
+
+### Permisos
+
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con tres casillas: partes y memoria, formación y subir cursos. «Quitar todo» la deja sin acceso.
+
+Los permisos de formación los comprueba Firebase. El de partes lo aplica la aplicación la próxima vez que se conecta, y no borra lo que esa persona ya tuviera en su ordenador.
+
+### Copia de los partes y el histórico
+
+Viene desactivada. Si el administrador la activa, cada ordenador con permiso de partes sube sus carpetas guardadas y su Excel del histórico. Se cifran antes de salir y solo se abren con la clave del administrador: ni Google ni los demás usuarios pueden leerlos.
+
+- La clave se enseña al activarla y se puede volver a ver en ese ordenador. Hay que apuntarla: sin ella, la copia no se puede abrir desde otro equipo ni recuperar.
+- En «Administración» se descargan y se borran las copias. Quitar una carpeta de un ordenador no borra su copia.
+- Los históricos añadidos antes de la 2.1.0.0 hay que volver a añadirlos para que se suban.
+- El plan gratuito de Firebase guarda 1 GB entre la formación y la copia. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite.
+
+Los partes llevan datos personales y de salud. Antes de activar la copia hace falta el visto bueno de la agrupación o del ayuntamiento.
+
 ### Cuenta, PIN y archivos protegidos
 
 Desde la 2.0.0.0 hace falta una cuenta para entrar. Las crea quien administra la agrupación; en la aplicación no se pueden crear.
@@ -172,6 +197,8 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `Historico.swift` | Lectura del histórico en Excel y cruce con los partes (Mac) |
 | `Cuenta.swift` | Inicio de sesión y PIN (Mac) |
 | `Caja.swift` | Cifrado de lo guardado y pantallas de entrada (Mac) |
+| `Nube.swift` | Permisos, formación y copia cifrada en Firebase (Mac) |
+| `Formacion.swift` | Pantallas de formación y administración (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
@@ -180,7 +207,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Las de Firebase, en `Nube.swift` y en `windows/nube.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -203,7 +230,7 @@ npx electron .
 
 ### Cuentas
 
-En la consola de Firebase, en Authentication, se crean y se desactivan los usuarios. Hay que tener desmarcada la opción que permite crear cuentas desde fuera. En Realtime Database se pegan las reglas de `recursos/reglas-firebase.json`, para que cada usuario solo llegue a lo suyo. La clave de `recursos/cuentas.json` identifica el proyecto y no es secreta.
+En la consola de Firebase, en Authentication, se crean y se desactivan los usuarios. Hay que tener desmarcada la opción que permite crear cuentas desde fuera. En Realtime Database se pegan las reglas de `recursos/reglas-firebase.json`, cambiando antes todas las veces que pone `CORREO-DEL-ADMINISTRADOR` por el correo de la cuenta que administra, en minúsculas. Las reglas deciden a qué llega cada usuario; hay que ponerlas antes de instalar una versión que las cambie. La clave de `recursos/cuentas.json` identifica el proyecto y no es secreta.
 
 ### Publicar una versión
 
@@ -215,7 +242,7 @@ Hacen falta permiso en este repositorio y la clave privada de publicación, que 
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase solo llegan el correo, la contraseña, la sesión y una huella del PIN con la que se comprueba; nunca los partes ni las memorias. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase llegan el correo, la contraseña, la sesión, una huella del PIN, los permisos, el material de formación y las respuestas de los test. Los partes y el histórico solo llegan si el administrador activa la copia, y van cifrados. Las memorias no se suben nunca. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
 No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 

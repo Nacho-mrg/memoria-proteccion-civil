@@ -88,18 +88,20 @@ struct ListaNotas: View { let notas: [Nota]
     var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16) { ForEach(notas) { n in VStack(alignment: .leading, spacing: 5) {
         HStack { Text("Versión \(n.version)").font(.system(size: 13*ESC, weight: .semibold)); Text(n.fecha.split(separator: "-").reversed().joined(separator: "/")).foregroundColor(.secondary); if n.version == VERSION { Text("instalada").font(.system(size: 12*ESC)).foregroundColor(.secondary) } }
         ForEach(n.cambios, id: \.self) { Text("• " + $0).fixedSize(horizontal: false, vertical: true) } } } }.frame(maxWidth: .infinity, alignment: .leading) } } }
-struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno
+struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno; @ObservedObject var F = Centro.uno
     @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false; @State private var verAjustes = false
     var body: some View {
         HStack(spacing: 10) {
             Text("PC Administración").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
+            if C.paso == .abierta, !F.subiendo.isEmpty { Text(F.subiendo).foregroundColor(GRIS).lineLimit(1).help(F.subiendo).padding(.leading, 14) }
             Spacer()
+            if C.paso == .abierta, F.acc?.admin == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 14).disabled(F.espera) }
             if C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 14).disabled(C.ocupada) }
             Button("Ajustes") { verAjustes = true }.padding(.trailing, 14).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)
             Button("Notas de parche") { verNotas = true; Task { await U.refrescarNotas() } }
             Button("Buscar actualizaciones") { verNueva = true; Task { await U.buscar() } }.padding(.leading, 14)
         }.buttonStyle(.plain).font(.system(size: 13*ESC)).foregroundColor(AZUL).padding(.horizontal, 24).padding(.vertical, 9).overlay(alignment: .top) { LINEA.frame(height: 1) }
-        .onAppear { limpiarRestos() }.onChange(of: C.paso) { p in if p != .abierta { verAjustes = false; verNotas = false } }
+        .onAppear { limpiarRestos(); try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onChange(of: C.paso) { p in if p != .abierta { verAjustes = false; verNotas = false } }
         .task { if await U.hayAlAbrir() { while verNotas || verAjustes { try? await Task.sleep(nanoseconds: 500_000_000) }; verNueva = true } }
         .sheet(isPresented: $verAjustes) { Ajustes { verAjustes = false } }
         .sheet(isPresented: $verNotas) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64); Text("Notas de parche").font(.system(size: 17*ESC, weight: .bold)); ListaNotas(notas: U.notas); HStack { Spacer(); Button("Cerrar") { verNotas = false }.keyboardShortcut(.cancelAction) } }.padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (420)*ESC) }

@@ -152,7 +152,7 @@ struct Alterado: LocalizedError { var errorDescription: String? { "Se ha modific
     func bloquear() { guard paso == .abierta, !ocupada else { return }; pon(cuenta.bloquear()) }
     func cerrarSesion() { guard !ocupada else { return }; pon(cuenta.cerrarSesion()) }
     /// Mientras está abierta, cada hora se mira que la cuenta siga activa
-    func revisar() async { let c = cuenta, r = await Task.detached { await c.revisa() }.value; if paso == .abierta, !ocupada { pon(r) } else if r.paso != nil { revisada = .distantPast } }
+    func revisar() async { let c = cuenta, r = await Task.detached { await c.revisa() }.value; if paso == .abierta, !ocupada { pon(r); if paso == .abierta, r.paso == nil { await Centro.uno.comprueba() } } else if r.paso != nil { revisada = .distantPast } }
 }
 
 /// Lo que se ve hasta que se abre: iniciar sesión, crear el PIN, escribirlo… Los textos, iguales que en windows/app.js

@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.0.0",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Centro de formación: un botón nuevo en la pantalla de inicio abre los cursos de cada mes, con el material y un test por tema.",
+   "Quien tenga permiso puede crear temas, subir archivos (PDF, Word, PowerPoint, Excel, texto e imágenes de hasta 60 MB) y preparar los test. Cada persona hace el test una vez y ve al momento qué ha acertado.",
+   "Permisos desde la aplicación: el administrador decide en «Administración» quién usa los partes, quién ve la formación y quién sube cursos. Hasta que te dé acceso, tu cuenta no podrá usar nada.",
+   "El administrador puede activar una copia de los partes y del histórico en Firebase. Se cifran en cada ordenador antes de subirlos y solo se abren con la clave del administrador.",
+   "Para que el histórico que ya tenías entre en esa copia, vuelve a añadir el Excel."
+  ]
+ },
+ {
   "version": "2.0.0.0",
   "fecha": "2026-12-29",
   "cambios": [

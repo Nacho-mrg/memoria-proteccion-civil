@@ -22,7 +22,15 @@ const leerJSON = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } c
 let _caja, _cuenta; const caja = () => _caja ??= require('./caja.js')(app.getPath('userData'));
 const PRUEBAS = !app.isPackaged && process.env.MEMORIA_CUENTAS ? { cuentas: process.env.MEMORIA_CUENTAS, sesion: process.env.MEMORIA_CUENTAS, pines: process.env.MEMORIA_CUENTAS } : null;
 const cuenta = () => _cuenta ??= require('./cuenta.js')({ caja: caja(), pide: (u, o) => net.fetch(u, o), conf: leerJSON(path.join(REC, 'cuentas.json')), base: PRUEBAS });
-ipcMain.handle('cuenta', async (_, que, ...a) => { if (consola) return { paso: 'abierta' }; const c = cuenta(); return Object.hasOwn(c, que) ? c[que](...a) : { error: 'Orden desconocida.' }; });
+ipcMain.handle('cuenta', async (_, que, ...a) => { if (consola) return { paso: 'abierta' }; const c = cuenta(); return que !== 'permiso' && Object.hasOwn(c, que) ? c[que](...a) : { error: 'Orden desconocida.' }; });
+// permisos, formación y copia cifrada: nube.js. Los archivos los elige siempre quien usa la aplicación, en una ventana del sistema
+const TEMPORAL = path.join(app.getPath('temp'), 'memoria-formacion'); let _nube; const nube = () => _nube ??= require('./nube.js')({ caja: caja(), cuenta, pide: (u, o) => net.fetch(u, o), base: () => PRUEBAS?.pines ?? leerJSON(path.join(REC, 'cuentas.json')).pines, temporal: TEMPORAL, avisa: (t, x) => { if (win && !win.isDestroyed()) win.webContents.send('nube', t, x); } });
+const NUBE = { eligeYSube: async t => { const d = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Material del curso', extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'odp', 'ods', 'txt', 'jpg', 'jpeg', 'png'] }], buttonLabel: 'Subir' }); if (d.canceled) return {}; const fallos = []; let n = 0; for (const p of d.filePaths) try { await nube().subeArchivo(t, p); n++; } catch (e) { fallos.push(e.message); } return { n, fallos }; },
+  abreArchivo: async (t, a) => { const e = await shell.openPath(await nube().bajaArchivo(t, a)); if (e) throw new Error('No se ha podido abrir. Puede que no haya ninguna aplicación para ese tipo de archivo.'); },
+  bajaCopia: async (u, i) => { const d = await dialog.showOpenDialog(win, { title: 'Elige dónde guardar la copia.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' }); return d.canceled ? null : nube().bajaCopia(u, i, d.filePaths[0]); } };
+const DIRECTAS = ['acceso', 'gente', 'ponAcceso', 'temas', 'creaTema', 'cambiaTema', 'borraTema', 'borraArchivo', 'test', 'guardaTest', 'enviaTest', 'resultados', 'reinicia', 'copia', 'activaCopia', 'verClave', 'meteClave', 'sincroniza', 'copias', 'borraCopia'];
+ipcMain.handle('nube', async (_, que, ...a) => { try { if (consola) return { ok: { partes: true } }; const f = Object.hasOwn(NUBE, que) ? NUBE[que] : DIRECTAS.includes(que) ? nube()[que] : null; if (!f) throw new Error('Orden desconocida.'); return { ok: await f(...a) }; } catch (e) { return { error: e.message }; } });
+app.on('will-quit', () => { try { fs.rmSync(TEMPORAL, { recursive: true, force: true }); } catch {} });
 // nunca pisa un archivo: añade (2), (3)… Los que van juntos llevan el mismo número
 function libres(dir, l) { for (let n = 1; ; n++) { const p = l.map(([b, e]) => path.join(dir, `${b}${n > 1 ? ` (${n})` : ''}.${e}`)); if (!p.some(x => fs.existsSync(x))) return p; } }
 // el PDF lo imprime una ventana que no se ve, con las piezas colocadas por papel.js
@@ -95,8 +103,8 @@ function abreZip(b) {
 ipcMain.handle('eligeHistorico', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }], buttonLabel: 'Usar este histórico' }); return r.canceled ? null : r.filePaths[0]; });
 ipcMain.handle('leeExcel', (_, p) => { let z = {}; const b = fs.readFileSync(p); try { z = abreZip(b); } catch {} const h = z['xl/worksheets/sheet1.xml'] ?? z[Object.keys(z).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]]; return { hoja: h?.toString('utf8') ?? null, cadenas: z['xl/sharedStrings.xml']?.toString('utf8') ?? null, nombre: path.basename(p) }; });
 ipcMain.handle('historico', () => { if (consola) return { hist: null }; try { return { hist: caja().json('historico') }; } catch { return { hist: null, alterado: true }; } });
-ipcMain.handle('guardaHistorico', (_, h) => caja().escribe('historico', JSON.stringify(h)));
-ipcMain.handle('quitaHistorico', () => caja().borra('historico'));
+ipcMain.handle('guardaHistorico', (_, h, p) => { caja().escribe('historico', JSON.stringify(h)); if (p) { caja().escribe('excel', fs.readFileSync(p)); caja().escribe('excelNombre', JSON.stringify({ nombre: path.basename(p), fecha: new Date().toISOString() })); } });
+ipcMain.handle('quitaHistorico', () => { for (const n of ['historico', 'excel', 'excelNombre']) caja().borra(n); });
 // desinstalar: se borran las copias ya, y el resto en cuanto se cierra la aplicación. No toca la carpeta original ni los Word y Excel guardados.
 const GUION = ['@echo off', 'for /L %%i in (1,1,60) do (tasklist /FI "PID eq %MPC_PID%" /NH 2>nul | find "%MPC_PID%" >nul && ping -n 2 127.0.0.1 >nul)', '"%MPC_DES%" /S --delete-app-data',
   'for /L %%i in (1,1,20) do (if exist "%MPC_DATOS%" (rmdir /s /q "%MPC_DATOS%" 2>nul & ping -n 2 127.0.0.1 >nul))', 'if exist "%MPC_COPIA%" rmdir /s /q "%MPC_COPIA%"', '(goto) 2>nul & del "%~f0"', ''].join('\r\n');

@@ -46,7 +46,7 @@ enum Almacen {
 func rastros(_ id: String) -> [URL] {
     let fm = FileManager.default, lib = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0], tmp = fm.temporaryDirectory
     var r = [GUARDADO] + ["Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies", "WebKit/\(id)", "Preferences/\(id).plist", "Saved Application State/\(id).savedState"].map { lib.appendingPathComponent($0) }
-    r += [tmp.appendingPathComponent(id), tmp.deletingLastPathComponent().appendingPathComponent("C/\(id)")]
+    r += [Nube.TEMPORAL, tmp.appendingPathComponent(id), tmp.deletingLastPathComponent().appendingPathComponent("C/\(id)")]
     r += ((try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []).filter { d in d.lastPathComponent.hasPrefix("memoria-") && ["app.zip", "anterior.app"].contains { fm.fileExists(atPath: d.appendingPathComponent($0).path) } }
     let inf = lib.appendingPathComponent("Logs/DiagnosticReports"); r += ((try? fm.contentsOfDirectory(at: inf, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix("MemoriaPC") }
     return r }
