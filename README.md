@@ -111,7 +111,7 @@ Se abre con «Formación», en el menú. Arriba se elige el mes y el año, a la 
 
 - **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
 - **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo.
-- **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo» el año añade la media de cada una. Los dos se exportan en PDF.
+- **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo» seguido del año añade la media de cada una. Los dos se exportan en PDF.
 - **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, las preguntas no se pueden cambiar: hay que borrar el test y crearlo otra vez. El administrador también puede borrar solo las respuestas, para que se repita el mismo.
 
 Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: títulos, listas, tablas, imágenes, enlaces y notas al pie. «Ocultar» los pliega. Los gráficos, los dibujos y las imágenes en formatos propios de Word no se ven ahí; un aviso indica dónde están, y salen al descargar el documento. Los `.doc` antiguos hay que guardarlos antes como `.docx`.

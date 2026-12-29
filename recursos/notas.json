@@ -1,5 +1,12 @@
 [
  {
+  "version": "2.1.1.5",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Corregido en Windows: al elegir un mes en Formación, la aplicación seguía en el mes actual. Ahora enseña los temas y los test del mes elegido, y los nuevos se guardan en él."
+  ]
+ },
+ {
   "version": "2.1.1.4",
   "fecha": "2026-12-29",
   "cambios": [
