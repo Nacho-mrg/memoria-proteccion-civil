@@ -29,10 +29,12 @@ export function leerHistorico({ hoja, cadenas }, archivo) {
 }
 // el Excel nuevo sustituye al anterior en las fechas que abarca; lo que quede fuera se conserva
 export function unir(h, v) { if (!v) return h; const a = cod(h.filas[0]), b = cod(h.filas[h.filas.length - 1]), ids = new Set(h.filas.map(f => f.id)); return { ...h, filas: [...h.filas, ...v.filas.filter(f => (cod(f) < a || cod(f) > b) && !ids.has(f.id))].sort(orden) }; }
-function totales(h, a) { const f = h.filas.filter(x => x.a === a); return new Set(f.map(x => x.mes)).size !== 12 ? null : { servicios: f.length, horas: Math.round(sum(f.map(x => x.dur * x.n))), san: sum(f.map(x => x.san)), gen: sum(f.map(x => x.gen)), inc: sum(f.map(x => x.inc)) }; }
+// totales de un año, o de un mes. El año, solo si están los doce meses
+function totales(h, a, excluir, m) { const t = h.filas.filter(x => x.a === a && (!m || x.mes === m)), f = excluir ? t.filter(x => x.n > 0) : t; return new Set(t.map(x => x.mes)).size !== (m ? 1 : 12) ? null : { servicios: f.length, horas: Math.round(sum(f.map(x => x.dur * x.n))), san: sum(f.map(x => x.san)), gen: sum(f.map(x => x.gen)), inc: sum(f.map(x => x.inc)) }; }
 const TURNO = { M: [9, 15], T: [15, 21], D: [9, 21], N: [21, 33], E: [0, 24] };
 // Los servicios los pone el histórico. Un parte que coincide en día y hora no suma otra vez: aporta voluntarios, motivos e incidencias.
-export function combinar(P, h) {
+// excluir: deja fuera los servicios del histórico en los que no consta ningún asistente ni hay papeles en la carpeta
+export function combinar(P, h, excluir = false) {
   const F = h ? h.filas.filter(f => f.a === P.anio) : []; if (!F.length) return P;
   const L = F.map(f => ({ mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, notas: '', turnos: [], ids: [], ini: f.ini, fin: f.ini + f.dur, origen: [`Histórico nº ${f.id}`], sinParte: false, nHist: f.n, hHist: f.n * f.dur }));
   const conActa = new Set(), otros = [], nuevos = [], callar = new Set(), av = (origen, texto) => nuevos.push({ origen, texto });
@@ -63,8 +65,9 @@ export function combinar(P, h) {
     for (const d of new Set(M.map(f => f.dia))) { const f = M.filter(x => x.dia === d), hs = sum(f.map(x => x.san)), hg = sum(f.map(x => x.gen)), p = I.filter(i => i.dia === d), ps = p.filter(i => SANIT.has(i.cat)).length, falta = Math.max(0, hs + hg - p.length), s = Math.min(falta, Math.max(0, hs - ps)); san += s; gen += falta - s; }
     let sobra = I.filter(i => i.dia == null).length; const q = Math.min(sobra, gen); gen -= q; sobra -= q; san -= Math.min(sobra, san);      // las de día desconocido pueden ser esas mismas
     return { mes: m, san, gen, inc: Math.max(0, sum(M.map(f => f.inc)) - P.incidencias.filter(i => i.mes === m).length) }; });
-  return { ...P, extra, avisos: [...nuevos, ...P.avisos.filter(x => !(callar.has(x.origen) && x.texto.startsWith('No hay parte de actividad del')))], servicios: [...L, ...otros].sort(cmp(s => s.mes, s => s.dia ?? 0, s => s.ini ?? 0)),
-    cruce: { servicios: L.length, comunes: P.servicios.length - otros.length, soloPartes: otros.length, conPartes: P.nPDF > 0, anterior: totales(h, P.anio - 1) } };
+  const vacio = s => s.nHist === 0 && s.origen.length === 1, vacios = Array.from({ length: 12 }, (_, m) => L.filter(s => s.mes === m + 1 && vacio(s)).length);
+  return { ...P, extra, avisos: [...nuevos, ...P.avisos.filter(x => !(callar.has(x.origen) && x.texto.startsWith('No hay parte de actividad del')))], servicios: [...L, ...otros].filter(s => !excluir || !vacio(s)).sort(cmp(s => s.mes, s => s.dia ?? 0, s => s.ini ?? 0)),
+    cruce: { servicios: L.length, comunes: P.servicios.length - otros.length, soloPartes: otros.length, conPartes: P.nPDF > 0, anterior: totales(h, P.anio - 1, excluir), antMeses: vacios.map((_, m) => totales(h, P.anio - 1, excluir, m + 1)), vacios, excluidos: excluir } };
 }
 // totales del año anterior: los escritos a mano y, si faltan, los del histórico
 export function anterior(A, man) { const h = A.cruce?.anterior, m = man.anterior; return h ? { ...h, ...Object.fromEntries(Object.entries(m || {}).filter(([, v]) => v != null)) } : m; }

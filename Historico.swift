@@ -9,7 +9,8 @@ struct Fila: Codable, Equatable {
 struct Historico: Codable { var archivo: String, fecha: Date, filas: [Fila]
     var anios: [Int] { Array(Set(filas.map(\.a))).sorted(by: >) } }
 struct Extra: Codable { var mes: Int, san: Int, gen: Int, inc: Int }
-struct Cruce: Codable { var servicios: Int, comunes: Int, soloPartes: Int, conPartes: Bool, anterior: Anterior? }
+struct Cruce: Codable { var servicios: Int, comunes: Int, soloPartes: Int, conPartes: Bool, anterior: Anterior?
+    var antMeses: [Anterior?], vacios: [Int], excluidos: Bool }      // año anterior mes a mes; servicios sin ningún asistente, por meses, y si se han dejado fuera
 
 // MARK: lectura del Excel
 func abrirZip(_ d: Data) -> [String: Data] {
@@ -84,14 +85,16 @@ extension Historico {
         if let v = try? cargar() { h.filas = (h.filas + v.filas.filter { ($0.fecha < a || $0.fecha > b) && !ids.contains($0.id) }).sorted { ($0.fecha, $0.ini, $0.id) < ($1.fecha, $1.ini, $1.id) } }
         try Caja.escribe("historico", JSONEncoder().encode(h)); return h }
     static func quitar() { Caja.borra("historico") }
-    func totales(_ a: Int) -> Anterior? {        // solo si están los doce meses
-        let f = filas.filter { $0.a == a }; guard Set(f.map(\.mes)).count == 12 else { return nil }
+    /// Totales de un año, o de un mes. El año, solo si están los doce meses
+    func totales(_ a: Int, _ m: Int? = nil, excluir: Bool) -> Anterior? {
+        let t = filas.filter { $0.a == a && (m == nil || $0.mes == m) }, f = excluir ? t.filter { $0.n > 0 } : t; guard Set(t.map(\.mes)).count == (m == nil ? 12 : 1) else { return nil }
         return Anterior(servicios: f.count, horas: Int(f.reduce(0) { $0 + $1.dur*Double($1.n) }.rounded()), san: f.map(\.san).reduce(0, +), gen: f.map(\.gen).reduce(0, +), inc: f.map(\.inc).reduce(0, +)) }
 }
 
 // MARK: cruce con los partes
 /// Los servicios los pone el histórico. Un parte que coincide en día y hora no suma otra vez: aporta voluntarios, motivos e incidencias.
-func combinar(_ P: Analisis, _ h: Historico?) -> Analisis {
+/// excluir: deja fuera los servicios del histórico en los que no consta ningún asistente ni hay papeles en la carpeta
+func combinar(_ P: Analisis, _ h: Historico?, excluir: Bool = false) -> Analisis {
     guard let h, case let F = h.filas.filter({ $0.a == P.anio }), !F.isEmpty else { return P }
     var A = P, L = F.map { f in Servicio(mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, ini: f.ini, fin: f.ini + f.dur, origen: ["Histórico nº \(f.id)"], nHist: f.n, hHist: Double(f.n)*f.dur) }
     var conActa = Set<Int>(), otros: [Servicio] = [], nuevos: [Aviso] = [], callar = Set<String>(), porDia: [Int: [Int]] = [:]
@@ -130,7 +133,9 @@ func combinar(_ P: Analisis, _ h: Historico?) -> Analisis {
         return Extra(mes: m, san: san, gen: gen, inc: max(0, M.map(\.inc).reduce(0, +) - P.incidencias.filter { $0.mes == m }.count)) }
     A.avisos = nuevos + P.avisos.filter { !(callar.contains($0.origen) && $0.texto.hasPrefix("No hay parte de actividad del")) }
     A.servicios = (L + otros).sorted { ($0.mes, $0.dia ?? 0, $0.ini ?? 0) < ($1.mes, $1.dia ?? 0, $1.ini ?? 0) }
-    A.cruce = Cruce(servicios: L.count, comunes: P.servicios.count - otros.count, soloPartes: otros.count, conPartes: P.nPDF > 0, anterior: h.totales(P.anio - 1))
+    let vacio = { (s: Servicio) in s.nHist == 0 && s.origen.count == 1 }, vacios = (1...12).map { m in A.servicios.filter { $0.mes == m && vacio($0) }.count }
+    if excluir { A.servicios.removeAll(where: vacio) }
+    A.cruce = Cruce(servicios: L.count, comunes: P.servicios.count - otros.count, soloPartes: otros.count, conPartes: P.nPDF > 0, anterior: h.totales(P.anio - 1, excluir: excluir), antMeses: (1...12).map { h.totales(P.anio - 1, $0, excluir: excluir) }, vacios: vacios, excluidos: excluir)
     return A
 }
 /// Totales del año anterior: los escritos a mano y, si faltan, los del histórico

@@ -72,7 +72,7 @@ export const fmt = d => d === Math.round(d) ? String(d) : d.toFixed(1).replace('
 const cmp = (...k) => (a, b) => { for (const f of k) { const d = f(a) - f(b); if (d) return d; } return 0; };
 
 export async function analizar(carpeta, progreso = () => {}) {
-  const A = { anio: 0, servicios: [], intervenciones: [], incidencias: [], avisos: [], nPDF: 0, mesesConPartes: new Set() }, av = (origen, texto) => A.avisos.push({ origen, texto });
+  const A = { anio: 0, servicios: [], intervenciones: [], incidencias: [], avisos: [], nPDF: 0, mesesConPartes: new Set(), revisiones: [] }, av = (origen, texto) => A.avisos.push({ origen, texto });
   const L = await pc.listar(carpeta); if (!L) throw new Error('Eso no es una carpeta. Arrastra la carpeta del año con los partes dentro.');
   A.nPDF = L.length; const leidos = Array(L.length).fill(null); let sig = 0, hechos = 0;
   await Promise.all(Array.from({ length: 4 }, async () => { while (sig < L.length) { const i = sig++; try { leidos[i] = await leerPDF(L[i]); } catch (e) { leidos[i] = null; } progreso(++hechos / L.length); } }));
@@ -117,7 +117,7 @@ export async function analizar(carpeta, progreso = () => {}) {
     } else {
       const arriba = p.campos.filter(c => c.p === 1 && c.y > 630 && c.y < 670), fs = p.ocr ? '' : arriba.filter(c => c.x >= 225 && c.x <= 255).map(c => c.v).join(''), hs = arriba.filter(c => c.x > 340 && c.x < 420).map(c => c.v).join('');
       const tit = p.ocr ? 'Guardia' : limpio(arriba.filter(c => c.x < 100).map(c => c.v).join(' ').replace(/SERVICIO:?|BOTIQUIN:?/gi, ''));
-      const q = situar(p, fs); if (!q) continue; const [m, d] = q; A.mesesConPartes.add(m);
+      const q = situar(p, fs); if (!q) continue; const [m, d] = q; A.mesesConPartes.add(m); A.revisiones.push({ mes: m, dia: d, veh: vehiculo(p), origen: p.ruta });
       const firmas = p.campos.filter(c => c.x > 195 && c.x < 330 && c.y > 120 && c.y < 185 && c.v.length < 40).map(c => c.v).join(' ');
       if (d) rastros.push({ mes: m, dia: d, hora: horas(hs)[0] ?? null, revision: true, titulo: tit, ids: indicativos(firmas), origen: p.ruta });
       const obs = p.ocr ? '' : p.campos.filter(c => (c.y < 30 && c.x < 200) || (c.x > 200 && c.x < 215 && c.y > 170 && c.y < 200)).map(c => c.v).join('\n'), i = incidenciaRevision(obs, vehiculo(p), m, d, p.ruta);

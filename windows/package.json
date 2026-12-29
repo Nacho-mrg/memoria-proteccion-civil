@@ -1,7 +1,7 @@
 {
  "name": "memoria-proteccion-civil",
  "productName": "PC Administracion",
- "version": "1.2.5",
+ "version": "1.2.6",
  "description": "PC Administración",
  "author": "Protección Civil Guadarrama",
  "main": "app/main.js",
@@ -59,6 +59,6 @@
    "installerIcon": "icono.ico",
    "uninstallerIcon": "icono.ico"
   },
-  "buildVersion": "1.2.5.1"
+  "buildVersion": "1.2.6.0"
  }
 }

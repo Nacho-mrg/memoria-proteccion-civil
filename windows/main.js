@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('elect
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { spawn } = require('child_process');
 const REC = path.join(__dirname, 'recursos');
 const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio') } : null;
+const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio'), periodo: opcion('--periodo'), sinVacios: process.argv.includes('--sin-vacios') } : null;
 let win, ocr;
 // los datos siguen en la carpeta de siempre, aunque la aplicación haya cambiado de nombre en la 1.2.5.1
 if (path.basename(app.getPath('userData')) === 'PC Administracion') app.setPath('userData', path.join(app.getPath('appData'), 'Memoria Proteccion Civil'));
@@ -24,11 +24,20 @@ ipcMain.handle('abreClave', (_, c) => caja().abrir(String(c))); ipcMain.handle('
 ipcMain.handle('ponClave', (_, nueva, actual) => { const c = caja(); if (c.conClave() && !c.vale(String(actual))) return { error: 'La contraseña actual no es correcta.' }; if (nueva !== null && [...String(nueva)].length < c.MINIMO) return { error: `La contraseña nueva tiene que tener al menos ${c.MINIMO} caracteres.` };
   try { c.ponerClave(nueva); return estadoCaja(); } catch (e) { return { error: `No se ha podido cambiar: ${e.message} Todo sigue como estaba.` }; } });
 ipcMain.handle('vaciar', () => { try { caja().vaciar(); return estadoCaja(); } catch (e) { return { error: e.message }; } });
-function libre(dir, base, ext) {           // nunca pisa un archivo
-  let p = path.join(dir, `${base}.${ext}`), n = 2;
-  while (fs.existsSync(p)) p = path.join(dir, `${base} (${n++}).${ext}`);
-  return p;
+// nunca pisa un archivo: añade (2), (3)… Los que van juntos llevan el mismo número
+function libres(dir, l) { for (let n = 1; ; n++) { const p = l.map(([b, e]) => path.join(dir, `${b}${n > 1 ? ` (${n})` : ''}.${e}`)); if (!p.some(x => fs.existsSync(x))) return p; } }
+// el PDF lo imprime una ventana que no se ve, con las piezas colocadas por papel.js
+async function hazPDF(papel) {
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try { await w.loadFile(path.join(__dirname, 'papel.html')); await w.webContents.executeJavaScript(`maqueta(${JSON.stringify(papel)})`); return await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } }); } finally { w.destroy(); }
 }
+// avisos ya comprobados de cada año, y ajustes (minutos para bloquearse y horas mínimas de voluntarios)
+ipcMain.handle('revisados', (_, a) => { if (consola) return []; try { return caja().json(`revisados_${Number(a)}`) || []; } catch { return []; } });
+ipcMain.handle('guardaRevisados', (_, a, l) => caja().escribe(`revisados_${Number(a)}`, JSON.stringify(l)));
+ipcMain.handle('ajustes', () => { if (consola) return {}; try { return caja().json('ajustes') || {}; } catch { return {}; } }); ipcMain.handle('guardaAjustes', (_, o) => caja().escribe('ajustes', JSON.stringify(o)));
+ipcMain.handle('abreParte', async (_, dir, rel) => { const p = path.resolve(dir, rel), r = path.relative(path.resolve(dir), p); if (!/\.pdf$/i.test(p) || r.startsWith('..') || path.isAbsolute(r)) return 'Ese parte no se puede abrir.'; if (!fs.existsSync(p)) return `Ese parte ya no está en la carpeta original (${dir}).`; return shell.openPath(p); });
+ipcMain.handle('guardaExcel', async (_, nombre, datos, titulo) => { const d = await dialog.showOpenDialog(win, { title: titulo, properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' }); if (d.canceled) return {};
+  try { const [p] = libres(d.filePaths[0], [[nombre, 'xlsx']]); fs.writeFileSync(p, datos); shell.showItemInFolder(p); return { excel: p }; } catch (e) { return { error: 'No se ha podido guardar: ' + e.message }; } });
 ipcMain.handle('elegir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], buttonLabel: 'Usar esta carpeta' }); return r.canceled ? null : r.filePaths[0]; });
 const orden = l => l.sort((a, b) => a.rel.localeCompare(b.rel, 'es', { numeric: true, sensitivity: 'base' }));
 ipcMain.handle('listar', (_, c) => {
@@ -49,9 +58,10 @@ ipcMain.handle('ocr', async (_, png) => {   // reconocimiento de texto sin inter
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) o.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
   return o;
 });
-ipcMain.handle('guardar', async (_, destino, anio, word, excel, man, sinCarpeta) => {
-  if (consola) { fs.writeFileSync(path.join(consola.salida, 'prueba.docx'), word); fs.writeFileSync(path.join(consola.salida, 'prueba.xlsx'), excel); return {}; }
-  const escribir = d => { const w = libre(d, `Memoria ${anio}`, 'docx'), x = libre(d, `Control de datos ${anio}`, 'xlsx'); fs.writeFileSync(w, word); fs.writeFileSync(x, excel); return { word: w, excel: x }; };
+ipcMain.handle('guardar', async (_, destino, { anio, nombre, control, word, papel, excel, man, sinCarpeta }) => {
+  let pdf; try { pdf = await hazPDF(papel); } catch (e) { return { error: 'No se ha podido hacer el PDF: ' + e.message }; }
+  if (consola) { fs.writeFileSync(path.join(consola.salida, 'prueba.docx'), word); fs.writeFileSync(path.join(consola.salida, 'prueba.pdf'), pdf); fs.writeFileSync(path.join(consola.salida, 'prueba.xlsx'), excel); return {}; }
+  const escribir = d => { const [w, p, x] = libres(d, [[nombre, 'docx'], [nombre, 'pdf'], [control, 'xlsx']]); fs.writeFileSync(w, word); fs.writeFileSync(p, pdf); fs.writeFileSync(x, excel); return { word: w, pdf: p, excel: x }; };
   let r;
   try { if (!destino) throw 0; r = escribir(destino); } catch {
     const d = await dialog.showOpenDialog(win, { title: sinCarpeta ? 'Elige dónde guardar la memoria.' : destino ? 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.' : 'La carpeta original ya no está donde estaba. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
@@ -69,7 +79,7 @@ ipcMain.handle('guardadas', () => consola ? { fichas: [], alteradas: 0 } : { fic
 ipcMain.handle('guardaCopia', (_, c, anio, nPDF, analisis) => {     // si esa misma carpeta ya estaba guardada, la sustituye
   try { caja().guardaCopia(c, [...pdfs(c).map(p => path.relative(c, p).split(path.sep).join('/')), ...fs.readdirSync(c).filter(n => caja().PORTADA.test(n))], { anio, nPDF }, { version: VERSION, analisis }); return {}; } catch (e) { return { error: e.message }; }
 });
-ipcMain.handle('abreCopia', (_, id) => { let f, l; try { f = caja().comprueba(id); } catch (e) { return { error: e.message }; } try { l = caja().json(caja().dir(id) + '/lectura'); } catch {} const o = path.dirname(f.origen); return { carpeta: 'caja:' + id, destino: fs.existsSync(o) ? o : null, analisis: l && l.version === VERSION ? l.analisis : null }; });
+ipcMain.handle('abreCopia', (_, id) => { let f, l; try { f = caja().comprueba(id); } catch (e) { return { error: e.message }; } try { l = caja().json(caja().dir(id) + '/lectura'); } catch {} const o = path.dirname(f.origen); return { carpeta: 'caja:' + id, origen: f.origen, destino: fs.existsSync(o) ? o : null, analisis: l && l.version === VERSION ? l.analisis : null }; });
 ipcMain.handle('guardaLectura', (_, id, analisis) => caja().escribe(caja().dir(id) + '/lectura', JSON.stringify({ version: VERSION, analisis })));
 ipcMain.handle('quitaCopia', (_, id) => caja().borra(caja().dir(id))); ipcMain.handle('quitaAlteradas', () => caja().quitaAlteradas());
 ipcMain.handle('ocupa', () => caja().ocupa());

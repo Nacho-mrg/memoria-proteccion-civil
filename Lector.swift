@@ -131,10 +131,11 @@ struct Incidencia: Codable { var mes: Int; var dia: Int?; var veh: String, texto
 let C_ = "Caídas y traumatismos", SI = "Síncopes y mareos", ET = "Intoxicaciones etílicas", TR = "Accidentes de tráfico", OT = "Otras asistencias"
 let IN = "Incendios", NU = "Avisos nulos", EL = "Elementos caídos y vía pública", VE = "Tráfico y vehículos", OG = "Otras generales"
 let SANIT: Set<String> = [C_, SI, ET, TR, OT]
+struct Revision: Codable { var mes: Int; var dia: Int?; var veh: String, origen: String }
 struct Aviso: Codable { var origen: String, texto: String }
 struct Analisis: Codable {
     var anio = 0, servicios: [Servicio] = [], intervenciones: [Intervencion] = [], incidencias: [Incidencia] = [], avisos: [Aviso] = []
-    var nPDF = 0, mesesConPartes: Set<Int> = []
+    var nPDF = 0, mesesConPartes: Set<Int> = [], revisiones: [Revision] = []
     var extra: [Extra]? = nil, cruce: Cruce? = nil      // lo que aporta el histórico
 }
 
@@ -221,7 +222,7 @@ func analizar(_ fuentes: [Fuente], progreso: @escaping (Double) -> Void = { _ in
             let fs = p.ocr ? "" : arriba.filter { (225...255).contains($0.x) }.map(\.v).joined(), hs = arriba.filter { $0.x > 340 && $0.x < 420 }.map(\.v).joined()
             let tit = arriba.filter { $0.x < 100 }.map(\.v).joined(separator: " ").cambia("SERVICIO:?|BOTIQUIN:?", "").limpio
             guard let (m, d) = situar(p, fs) else { continue }
-            A.mesesConPartes.insert(m)
+            A.mesesConPartes.insert(m); A.revisiones.append(Revision(mes: m, dia: d, veh: vehiculo(p), origen: p.ruta))
             let firmas = p.campos.filter { $0.x > 195 && $0.x < 330 && $0.y > 120 && $0.y < 185 && $0.v.count < 40 }.map(\.v).joined(separator: " ")
             if let d { rastros.append(Rastro(mes: m, dia: d, hora: horas(hs).first, revision: true, titulo: tit, ids: indicativos(firmas), origen: p.ruta)) }
             let obs = p.ocr ? "" : p.campos.filter { ($0.y < 30 && $0.x < 200) || ($0.x > 200 && $0.x < 215 && $0.y > 170 && $0.y < 200) }.map(\.v).joined(separator: "\n")
@@ -270,7 +271,7 @@ func analizar(_ fuentes: [Fuente], progreso: @escaping (Double) -> Void = { _ in
 }
 extension Servicio { var ocrDudoso: Bool { notas.hasPrefix("\u{1}") } }
 let NOMBRE = ["M": "Guardia de mañana", "T": "Guardia de tarde", "D": "Guardia de mañana y tarde", "N": "Guardia de noche", "E": "Preventivo o evento"]
-func fmt(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(format: "%.1f", d).replacingOccurrences(of: ".", with: ",") }
+func fmt(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(format: "%.1f", (d*10).rounded()/10).replacingOccurrences(of: ".", with: ",") }
 
 // MARK: parte de actividad
 func leerActividad(_ p: Parte, _ av: inout [Aviso]) -> (Servicio, String) {

@@ -1,5 +1,18 @@
 [
  {
+  "version": "1.2.6.0",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Avisos dentro de la aplicación: horas imposibles, posibles duplicados y partes que no cuadran con el histórico. Se filtran por tipo, se abre el parte y se marcan como revisados.",
+   "Voluntarios: guardias, preventivos y horas de cada persona según los partes, con un mínimo de horas para ver quién no llega y su propio Excel. No aparecen en la memoria.",
+   "Vehículos: revisiones mes a mes e incidencias de cada uno.",
+   "Informe de un mes, un trimestre o un semestre, además de la memoria del año.",
+   "La memoria y los informes se guardan también en PDF.",
+   "Si tienes contraseña, la aplicación se bloquea sola tras unos minutos sin usarla. El tiempo se elige en Ajustes.",
+   "En «Corregir datos» puedes elegir si cuentan los servicios del histórico en los que no consta ningún asistente."
+  ]
+ },
+ {
   "version": "1.2.5.1",
   "fecha": "2026-12-29",
   "cambios": [

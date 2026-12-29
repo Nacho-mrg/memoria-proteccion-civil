@@ -4,7 +4,7 @@ import CommonCrypto
 
 // Todo lo que guarda la aplicación va cifrado y autenticado (AES-GCM). En Windows, lo mismo está en windows/caja.js: cambiar los dos a la vez.
 //   llave.json    dice qué caja vale y lleva su clave: cifrada con la contraseña o, si no hay contraseña, tal cual
-//   caja-…/       indice, historico, datos_2026, carpetas/<id>/{ficha, lectura, 0, 1, 2…}
+//   caja-…/       indice, historico, datos_2026, revisados_2026, ajustes, carpetas/<id>/{ficha, lectura, 0, 1, 2…}
 // Cada archivo va atado a su ruta: si se cambia, se intercambia con otro o se trae de otra caja, no se abre.
 enum Caja {
     struct Llave: Codable { var caja: String; var clave: Data?; var sal: Data?; var vueltas: Int?; var envuelta: Data?; var limpiar = false }
@@ -105,20 +105,31 @@ struct Alterado: LocalizedError { var errorDescription: String? { "Se ha modific
     @Published var paso = Paso.preparando
     @Published var conClave = false
     @Published var ocupada = false      // leyendo o guardando: no se puede bloquear a medias
+    struct Opciones: Codable, Equatable { var bloqueo = 10, minimo = 0 }      // minutos sin usarla para bloquearse (0: nunca) y horas mínimas de voluntarios
+    @Published var opciones = Opciones() { didSet { if opciones != oldValue, paso == .abierta, !cargando { try? Caja.escribe("ajustes", JSONEncoder().encode(opciones)) } } }
+    private var cargando = false, ultima = Date(), raton = NSPoint.zero, oye: Any?, reloj: Timer?
+    private func abierta() { cargando = true; opciones = (try? Caja.lee("ajustes")).flatMap { $0 }.flatMap { try? JSONDecoder().decode(Opciones.self, from: $0) } ?? Opciones(); cargando = false; ultima = Date(); vigilar(); paso = .abierta }
+    // Bloqueo automático. Va por la hora del reloj: si el Mac ha estado dormido, también cuenta.
+    private func vigilar() { guard reloj == nil else { return }
+        oye = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .mouseMoved, .leftMouseDragged]) { [weak self] e in MainActor.assumeIsolated { self?.uso(Date()) }; return e }
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { guard let s = self else { return }; let p = NSEvent.mouseLocation, mueve = NSApp.isActive && p != s.raton; s.raton = p; if mueve || s.ocupada { s.uso(Date()) } else { s.caduca(Date()) } } }; RunLoop.main.add(t, forMode: .common); reloj = t }
+    /// true si ya ha pasado el tiempo; entonces se bloquea
+    @discardableResult func caduca(_ d: Date) -> Bool { guard paso == .abierta, conClave, !ocupada, opciones.bloqueo > 0, d.timeIntervalSince(ultima) >= Double(opciones.bloqueo*60) else { return false }; bloquear(); return true }
+    func uso(_ d: Date) { if !caduca(d) { ultima = d } }
     func arrancar() async {
         paso = .preparando
         let r = await Task.detached { Result { try Caja.arrancar() } }.value
-        switch r { case .success(.abierta): paso = .abierta; case .success(.bloqueada): paso = .bloqueada; case .success(.danada): paso = .danada
+        switch r { case .success(.abierta): conClave = Caja.conClave; abierta(); case .success(.bloqueada): paso = .bloqueada; case .success(.danada): paso = .danada
         case .failure(let e): paso = .error(e.localizedDescription) }
         conClave = Caja.conClave }
-    func abrir(_ c: String) async -> Bool { let ok = await Task.detached { Caja.abrir(c) }.value; if ok { paso = .abierta }; return ok }
+    func abrir(_ c: String) async -> Bool { let ok = await Task.detached { Caja.abrir(c) }.value; if ok { abierta() }; return ok }
     func bloquear() { guard conClave, !ocupada else { return }; Caja.bloquear(); paso = .bloqueada }
     /// Devuelve el error, o nil si ha ido bien
     func poner(_ nueva: String?, actual: String) async -> String? {
         let hay = conClave; ocupada = true; defer { ocupada = false }
         let r: String? = await Task.detached { if hay && !Caja.vale(actual) { return "La contraseña actual no es correcta." }; do { try Caja.ponerClave(nueva); return nil } catch { return "No se ha podido cambiar: \(error.localizedDescription) Todo sigue como estaba." } }.value
-        conClave = Caja.conClave; return r }
-    func vaciar() async -> String? { do { try Caja.vaciar(); conClave = false; paso = .abierta; return nil } catch { return error.localizedDescription } }
+        conClave = Caja.conClave; ultima = Date(); return r }
+    func vaciar() async -> String? { do { try Caja.vaciar(); conClave = false; abierta(); return nil } catch { return error.localizedDescription } }
 }
 
 struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State var clave = ""; @State private var error = ""; @State private var mirando = false; @State private var olvido = false; @FocusState private var foco: Bool

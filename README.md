@@ -2,7 +2,7 @@
 
 # PC Administración
 
-Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación en Word a partir de los partes en PDF. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento.
+Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos.
 
 Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a GitHub para mirar si hay una versión nueva.
 
@@ -37,12 +37,36 @@ La aplicación no lleva firma de desarrollador de pago, así que el sistema avis
 1. Arrastra a la ventana la carpeta con los partes del año, o pulsa «Elegir carpeta…».
 2. Repasa el panel. Todavía no se ha creado ningún archivo.
 3. Si hay que cambiar una cifra, escríbela en «Corregir datos».
-4. Pulsa «Guardar Word y Excel». La memoria y un Excel de control se guardan al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
-5. Mira la hoja «A revisar» del Excel, que recoge lo que no se ha podido leer con seguridad. Si después corriges algo, pulsa «Volver a guardar».
+4. Pulsa «Guardar memoria». La memoria en Word y en PDF y un Excel de control se guardan al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
+5. Mira la pestaña «Avisos», que recoge lo que no se ha podido leer con seguridad. Si después corriges algo, pulsa «Volver a guardar».
 
 En pantalla completa todo crece en proporción. En Windows se pone y se quita con F11.
 
 ![Pantalla de inicio](capturas/inicio.png)
+
+### Informe de un periodo
+
+Con «Informe de un periodo…» se hace la misma memoria solo de un mes, un trimestre o un semestre. Se guarda en Word, en PDF y con su Excel de control. Si el histórico tiene esos mismos meses del año anterior, también los compara.
+
+### Avisos
+
+Aquí sale lo que conviene comprobar: horas imposibles, posibles duplicados, fechas dudosas, partes que no cuadran con el histórico o que no se han podido leer. Puedes filtrar por tipo, abrir el parte y marcar cada aviso como revisado. Marcarlo no cambia ninguna cifra: solo deja de salir en la lista. En el Excel de control siguen estando todos, en la hoja «A revisar», con los revisados señalados.
+
+![Pestaña de avisos](capturas/avisos.png)
+
+### Voluntarios
+
+Guardias, preventivos, horas y último servicio de cada persona. Si escribes un mínimo de horas al año, se señala a quien no llega. «Guardar Excel de voluntarios…» crea un archivo aparte, con las horas mes a mes.
+
+Solo cuenta lo que está en los partes de actividad, porque el histórico no dice quién fue a cada servicio. Las horas de un voluntario serán menos de las reales si faltan partes. Son datos personales y no aparecen en la memoria.
+
+![Pestaña de voluntarios](capturas/voluntarios.png)
+
+### Vehículos
+
+Revisiones de cada vehículo mes a mes, fecha de la última e incidencias, con el parte de cada una.
+
+![Pestaña de vehículos](capturas/vehiculos.png)
 
 ### Carpetas guardadas
 
@@ -64,11 +88,15 @@ Con «Memoria sin partes» se hace la de un año solo con el histórico. Los tot
 
 Cuando tengas un Excel más reciente, pulsa «Actualizar…». Sustituye lo guardado en las fechas que abarca y conserva el resto. El Excel tiene que llevar, al menos, las columnas `fecha`, `tipo`, `hora_inicio`, `hora_fin` y `total_asistentes`.
 
-Las cifras escritas en «Corregir datos» mandan sobre todo lo demás. Las diferencias entre partes e histórico, las horas imposibles y los posibles duplicados salen en la hoja «A revisar».
+Puede haber servicios en el histórico sin ningún asistente apuntado. Suman como servicio, con 0 horas. En «Corregir datos» puedes elegir que no cuenten; entonces tampoco cuentan los del año anterior al comparar.
+
+Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
 ### Contraseña y archivos protegidos
 
 En «Ajustes», pulsa «Poner contraseña…». La aplicación la pedirá al abrirse, y con «Bloquear» puedes cerrarla sin salir. Todo se queda en tu ordenador: no hay cuentas ni internet de por medio.
+
+Con contraseña, la aplicación se bloquea sola tras 10 minutos sin usarla. En «Ajustes» puedes cambiar el tiempo o quitarlo.
 
 Apunta la contraseña en un sitio seguro. **Si se olvida, no se puede recuperar**: hay que borrar lo guardado y volver a meter las carpetas y el histórico.
 
@@ -77,7 +105,7 @@ Los partes, el histórico y las cifras corregidas a mano se guardan cifrados, te
 Lo que no protege:
 
 - **Sin contraseña**, la clave está guardada en el mismo ordenador. Se detectan los cambios hechos a mano, pero no se frena a alguien con conocimientos.
-- **Los archivos de fuera**: tus carpetas originales, tu Excel y los Word y Excel que genera la aplicación siguen siendo archivos normales.
+- **Los archivos de fuera**: tus carpetas originales, tu Excel y los Word, PDF y Excel que genera la aplicación siguen siendo archivos normales.
 - **El borrado y las copias antiguas**: quien use tu cuenta del ordenador puede borrar lo guardado o reponer una copia anterior completa. Guarda siempre los originales.
 
 ### Qué partes lee
@@ -109,15 +137,13 @@ Al abrirse, la aplicación mira si hay una versión nueva. Si la hay, enseña lo
 
 Al instalarla, la aplicación se cierra y se vuelve a abrir sola. El aviso automático funciona desde la 1.2.3; antes hay que pulsar el botón. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
 
-**En Windows, la 1.2.5 no detecta la 1.2.5.1**, porque solo compara los tres primeros números. Descarga el `.exe` de arriba e instálalo encima: lo guardado se conserva. Las demás versiones se actualizan solas.
-
 En Mac, las versiones 1.2.0 y 1.2.1 pueden quedarse en «Instalando» al actualizar. La versión nueva ya está instalada: pulsa Opción + Comando + Esc, fuerza la salida de la aplicación y se abrirá sola. Está corregido desde la 1.2.2.
 
 Cada versión va firmada y la aplicación rechaza cualquier descarga que no coincida con esa firma. Los cambios de cada una están en «Notas de parche» y en [Releases](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases).
 
 ## Desinstalar
 
-En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicación, las copias de las carpetas, el histórico, las cifras corregidas a mano y los archivos temporales. Tus carpetas originales, los Word y Excel que hayas guardado y el instalador descargado se quedan como están.
+En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicación, las copias de las carpetas, el histórico, las cifras corregidas a mano, los avisos revisados y los archivos temporales. Tus carpetas originales, los Word, PDF y Excel que hayas guardado y el instalador descargado se quedan como están.
 
 ## Código
 
@@ -125,6 +151,8 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | --- | --- |
 | `Lector.swift` | Lectura de los partes y recuento (Mac) |
 | `Memoria.swift` | Creación del Word y del Excel (Mac) |
+| `Informes.swift` | Avisos, voluntarios, vehículos, periodos y PDF (Mac) |
+| `Pestanas.swift` | Pestañas de avisos, voluntarios y vehículos (Mac) |
 | `App.swift` | Ventana de la aplicación (Mac) |
 | `Almacen.swift` | Carpetas guardadas, ajustes y desinstalación (Mac) |
 | `Historico.swift` | Lectura del histórico en Excel y cruce con los partes (Mac) |
@@ -136,7 +164,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -160,7 +188,7 @@ npx electron .
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.6 "Primer cambio" "Segundo cambio"
+./publicar.sh 1.2.7 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.

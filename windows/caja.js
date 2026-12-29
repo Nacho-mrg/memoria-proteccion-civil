@@ -1,6 +1,6 @@
 // Todo lo que guarda la aplicación va cifrado y autenticado (AES-GCM). Mismo formato y mismas reglas que Caja.swift (versión de Mac): si cambias uno, cambia el otro.
 //   llave.json    dice qué caja vale y lleva su clave: cifrada con la contraseña o, si no hay contraseña, tal cual
-//   caja-…/       indice, historico, datos_2026, carpetas/<id>/{ficha, lectura, 0, 1, 2…}
+//   caja-…/       indice, historico, datos_2026, revisados_2026, ajustes, carpetas/<id>/{ficha, lectura, 0, 1, 2…}
 // Cada archivo va atado a su ruta: si se cambia, se intercambia con otro o se trae de otra caja, no se abre.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const VUELTAS = 600000, MINIMO = 8, ALTERADO = 'Se ha modificado desde fuera de la aplicación y no se va a usar.', CERRADA = 'La aplicación está bloqueada.';
