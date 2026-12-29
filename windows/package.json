@@ -1,8 +1,8 @@
 {
  "name": "memoria-proteccion-civil",
- "productName": "PC Administracion",
+ "productName": "PC Plataforma",
  "version": "2.1.0",
- "description": "PC Administración",
+ "description": "PC Plataforma",
  "author": "Protección Civil Guadarrama",
  "main": "app/main.js",
  "dependencies": {
@@ -19,7 +19,7 @@
  },
  "build": {
   "appId": "es.guadarrama.proteccioncivil.memoria",
-  "productName": "PC Administracion",
+  "productName": "PC Plataforma",
   "asar": false,
   "npmRebuild": false,
   "electronLanguages": [
@@ -53,12 +53,12 @@
    "installerLanguages": [
     "es_ES"
    ],
-   "artifactName": "Instalar PC Administracion (Windows).exe",
-   "shortcutName": "PC Administración",
-   "uninstallDisplayName": "PC Administración",
+   "artifactName": "Instalar PC Plataforma (Windows).exe",
+   "shortcutName": "PC Plataforma",
+   "uninstallDisplayName": "PC Plataforma",
    "installerIcon": "icono.ico",
    "uninstallerIcon": "icono.ico"
   },
-  "buildVersion": "2.1.0.1"
+  "buildVersion": "2.1.0.2"
  }
 }

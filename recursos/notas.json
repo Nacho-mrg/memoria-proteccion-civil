@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.0.2",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "La aplicación pasa a llamarse PC Plataforma. Se actualiza sola desde la anterior y conserva todo lo guardado.",
+   "Los apuntes en Word (.docx) se leen en el propio tema del mes: títulos, listas, tablas e imágenes, sin abrir el archivo. Se pueden ocultar.",
+   "Botón «Descargar…» en cada archivo del centro de formación, para quien tenga el permiso de formación.",
+   "Permiso nuevo, «Dar permisos»: quien lo tiene cambia los permisos de los demás, menos los suyos y los del administrador.",
+   "Quien sube cursos puede borrar un test aunque ya se haya hecho, con sus notas, y crearlo de nuevo."
+  ]
+ },
+ {
   "version": "2.1.0.1",
   "fecha": "2026-12-29",
   "cambios": [

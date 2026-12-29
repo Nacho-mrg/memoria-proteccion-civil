@@ -76,9 +76,9 @@ final class Descarga: NSObject, URLSessionDownloadDelegate, @unchecked Sendable 
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e { fin(.failure(e)) } }
 }
 
-/// La aplicación se llamaba «Memoria Protección Civil» hasta la 1.2.5: al actualizar conserva aquel nombre de archivo, así que se cambia al abrirla
-func renombrar() { let fm = FileManager.default, a = Bundle.main.bundleURL, d = a.deletingLastPathComponent(), n = d.appendingPathComponent("PC Administración.app")
-    guard a.lastPathComponent.precomposedStringWithCanonicalMapping == "Memoria Protección Civil.app", !a.path.contains("/AppTranslocation/"), !a.path.hasPrefix("/Volumes/"), fm.isWritableFile(atPath: d.path), !fm.fileExists(atPath: n.path), (try? fm.moveItem(at: a, to: n)) != nil else { return }
+/// La aplicación se llamaba «Memoria Protección Civil» hasta la 1.2.5 y «PC Administración» hasta la 2.1.0.1: al actualizar conserva aquel nombre de archivo, así que se cambia al abrirla
+func renombrar() { let fm = FileManager.default, a = Bundle.main.bundleURL, d = a.deletingLastPathComponent(), n = d.appendingPathComponent("PC Plataforma.app")
+    guard ["Memoria Protección Civil.app", "PC Administración.app"].contains(a.lastPathComponent.precomposedStringWithCanonicalMapping), !a.path.contains("/AppTranslocation/"), !a.path.hasPrefix("/Volumes/"), fm.isWritableFile(atPath: d.path), !fm.fileExists(atPath: n.path), (try? fm.moveItem(at: a, to: n)) != nil else { return }
     let t = Process(); t.executableURL = URL(fileURLWithPath: "/bin/sh"); t.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh", "\(ProcessInfo.processInfo.processIdentifier)", n.path]
     do { try t.run() } catch { try? fm.moveItem(at: n, to: a); return }; exit(0) }
 /// Borra la versión anterior que quedó en la carpeta temporal tras actualizar
@@ -92,11 +92,11 @@ struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno; @O
     @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false; @State private var verAjustes = false
     var body: some View {
         HStack(spacing: 7) {
-            Text("PC Administración").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
+            Text("PC Plataforma").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
             if C.paso == .abierta, !F.subiendo.isEmpty { Text(F.subiendo).foregroundColor(GRIS).lineLimit(1).help(F.subiendo).padding(.leading, 14) }
             Spacer(minLength: 0)
             if C.paso == .abierta, let n = F.lleno { Text("\(n/1_000_000) MB de 1 GB").help("Espacio usado en Firebase").fontWeight(.semibold).foregroundColor(Color(0xa34a00)).padding(.trailing, 6) }
-            if C.paso == .abierta, F.acc?.admin == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
+            if C.paso == .abierta, F.acc?.gestor == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
             if C.paso == .abierta { Button(F.recargando ? "Recargando…" : "Recargar") { Task { await F.recarga() } }.padding(.trailing, 6).disabled(F.recargando || C.ocupada).help("Comprueba otra vez tus permisos y lo que hay en Firebase") }
             if C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 6).disabled(C.ocupada) }
             Button("Ajustes") { verAjustes = true }.padding(.trailing, 6).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)

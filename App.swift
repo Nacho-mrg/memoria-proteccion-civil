@@ -174,7 +174,7 @@ struct Vista: View {
     @ViewBuilder var botonFormacion: some View { if F.acc?.formacion == true { Button("Centro de formación") { F.abreFormacion() }.buttonStyle(Boton()).font(.system(size: 15*ESC)).padding(16) } }
     /// Quien no tiene permiso de partes: solo formación, o nada
     var sinPartes: some View { VStack(spacing: 14) { Logo(alto: 270)
-        if let a = F.acc { if !a.formacion || a.error != nil { Text(a.error ?? "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.").font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
+        if let a = F.acc { if !a.formacion || a.error != nil { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Administración», abajo." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
     }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .topTrailing) { botonFormacion }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity) }
     var inicio: some View {
         VStack(spacing: 12) {
@@ -322,12 +322,12 @@ struct UnevenBar: Shape { var lado = false      // redondeada solo en el extremo
     func path(in r: CGRect) -> Path { let k = min(4, r.width/2, r.height); guard k > 0 else { return Path() }
         var p = Path(roundedRect: r, cornerRadius: k); p.addRect(lado ? CGRect(x: r.minX, y: r.minY, width: r.width-k, height: r.height) : CGRect(x: r.minX, y: r.minY+k, width: r.width, height: r.height-k)); return p } }
 struct Principal: App {
-    var body: some Scene { WindowGroup("PC Administración") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
+    var body: some Scene { WindowGroup("PC Plataforma") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
 }
 #if PRUEBAS      // consola y capturas: solo al compilar con -D PRUEBAS. La aplicación publicada siempre pide la cuenta
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let arg = CommandLine.arguments, H = arg.firstIndex(of: "--historico").flatMap { try? leerHistorico(Data(contentsOf: URL(fileURLWithPath: arg[$0+1])), "historico.xlsx") }, P = analizar(c) { _ in }, A = combinar(P, H); if arg.contains("--minimo") { Cerrojo.uno.opciones.minimo = 40 }
-    Centro.uno.acc = Acceso(admin: true, partes: true, formacion: true, cursos: true, notas: true)
+    Centro.uno.acc = Acceso(admin: true, partes: true, formacion: true, cursos: true, notas: true, gestor: true)
     let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
     for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640), ("g1", 1728, 1080), ("g2", 1728, 1080), ("g3", 1728, 1080), ("g6", 1728, 1080), ("x1", 2560, 1410), ("x6", 2560, 1410), ("t2", 1080, 860), ("t3", 1080, 860), ("t4", 1080, 860), ("t5", 940, 640), ("u2", 1728, 1080), ("u3", 1728, 1080), ("u4", 1728, 1080), ("p9", 520, 360)] {
         let k = n.last!, G = n.hasPrefix("g") || n.hasPrefix("x"); let M = Modelo(); M.hist = (G && k == "6") || n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" || (G && k == "6") ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; let N = n.hasPrefix("t") || n.hasPrefix("u") || n == "p9"; if N || (G && k != "6") || n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; M.leida = P; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.pdf = M.word; M.excel = M.word }; M.carpeta = c }

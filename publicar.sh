@@ -30,16 +30,16 @@ node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("windows/package.js
 # Mac
 ./compilar.sh & PM=$!
 wait $PW; wait $PM
-APP="../PC Administración.app"; mkdir -p "$SAL"; T=$(mktemp -d)
-M="$SAL/PC-Administracion-Mac.dmg"; Z="$SAL/PC-Administracion-Mac.zip"; X="$SAL/PC-Administracion-Windows.exe"
-ditto "$APP" "$T/d/PC Administración.app"; ln -s /Applications "$T/d/Applications"
-hdiutil create -quiet -volname "PC Administración" -srcfolder "$T/d" -ov -format UDZO "$M" 2>/dev/null; rm -rf "$T"
+APP="../PC Plataforma.app"; mkdir -p "$SAL"; T=$(mktemp -d)
+M="$SAL/PC-Plataforma-Mac.dmg"; Z="$SAL/PC-Plataforma-Mac.zip"; X="$SAL/PC-Plataforma-Windows.exe"
+ditto "$APP" "$T/d/PC Plataforma.app"; ln -s /Applications "$T/d/Applications"
+hdiutil create -quiet -volname "PC Plataforma" -srcfolder "$T/d" -ov -format UDZO "$M" 2>/dev/null; rm -rf "$T"
 rm -f "$Z"; ditto -c -k --keepParent "$APP" "$Z"
 cp "$WIN/dist/"*.exe "$X"
 # ficha firmada que leen las aplicaciones instaladas
 node - "$SAL" "$CLAVE" <<'J'
 const fs=require('fs'),c=require('crypto'),[s,k]=process.argv.slice(2),n=JSON.parse(fs.readFileSync('recursos/notas.json')),f=a=>{const b=fs.readFileSync(s+'/'+a);return{archivo:a,sha256:c.createHash('sha256').update(b).digest('hex'),bytes:b.length}};
-const d=Buffer.from(JSON.stringify({version:n[0].version,notas:n,mac:f('PC-Administracion-Mac.zip'),win:f('PC-Administracion-Windows.exe')},null,1));
+const d=Buffer.from(JSON.stringify({version:n[0].version,notas:n,mac:f('PC-Plataforma-Mac.zip'),win:f('PC-Plataforma-Windows.exe')},null,1));
 fs.writeFileSync(s+'/version.json',d);fs.writeFileSync(s+'/version.json.firma',c.sign(null,d,fs.readFileSync(k)).toString('base64'));
 fs.writeFileSync(s+'/notas.md',n[0].cambios.map(x=>'- '+x).join('\n')+'\n\n**Mac:** descarga el archivo .dmg. **Windows:** descarga el .exe. Si ya tienes la aplicación (1.2.0 o posterior), pulsa «Buscar actualizaciones».\n');
 J

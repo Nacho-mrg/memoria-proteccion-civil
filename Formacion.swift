@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
     @Published var acc: Acceso?      // nil: todavía sin comprobar
     @Published var donde = Donde.inicio
     @Published var temas: [Tema] = []; @Published var anio = 0; @Published var mes = ""; @Published var tema: Tema?; @Published var modo = Modo.mes; @Published var borrador: [Borrador] = []; @Published var marcadas: [Int?] = []; @Published var examen = Examen(); @Published var notas: [Grupo] = []; @Published var mirando: (g: Grupo, x: Resultado)?
+    /// Los Word se leen en el propio tema: se bajan de uno en uno y se quedan en memoria hasta salir
+    enum Leido { case cargando, listo([Bloque]), mal(String) }; @Published var apuntes: [String: Leido] = [:]; @Published var plegados: Set<String> = []; private var cola: Task<Void, Never>?
     @Published var gente: [Persona] = []; @Published var estado: EstadoCopia?; @Published var copias: [Copia] = []; @Published var limpiando = false; @Published var sobran: Set<Sobra> = []; @Published var lleno: Int?; @Published var avisaLleno = false; @Published var recargando = false
     @Published var aviso = ""; @Published var mal = false; @Published var espera = false; @Published var subiendo = ""; @Published var duda: Duda?; @Published var clave: String?
     let nube = Nube(Cerrojo.uno.cuenta); private var original: [Borrador] = [], de: String?, turno = 0, avisado = false
@@ -17,6 +19,7 @@ import UniformTypeIdentifiers
     var eligeArchivos: () -> [URL] = { let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = false; p.allowedContentTypes = Nube.EXTENSIONES.compactMap { UTType(filenameExtension: $0) }; p.prompt = "Subir"; return p.runModal() == .OK ? p.urls : [] }
     var eligeCarpeta: () -> URL? = { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = "Elige dónde guardar la copia."; p.prompt = "Guardar aquí"; return p.runModal() == .OK ? p.url : nil }
     var eligePDF: (String) -> URL? = { let p = NSSavePanel(); p.allowedContentTypes = [.pdf]; p.nameFieldStringValue = $0 + ".pdf"; p.canCreateDirectories = true; return p.runModal() == .OK ? p.url : nil }
+    var eligeDestino: (String) -> URL? = { let p = NSSavePanel(); p.nameFieldStringValue = $0; p.canCreateDirectories = true; p.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first; p.prompt = "Descargar"; return p.runModal() == .OK ? p.url : nil }
     var ensena: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     var abre: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
@@ -27,7 +30,7 @@ import UniformTypeIdentifiers
         do { let r = try await f(); if n == turno { dice(r) } } catch { if n == turno { dice(error.localizedDescription, true) } } }
     /// Al entrar, cada hora y al pulsar «Volver a comprobar»
     func comprueba() async { let u = Cerrojo.uno.uid; if de != u { limpia(); acc = nil; donde = .inicio; subiendo = ""; de = u }; let r = await nube.acceso(); guard Cerrojo.uno.paso == .abierta, Cerrojo.uno.uid == u else { return }
-        acc = r; if donde == .formacion && !r.formacion || donde == .admin && !r.admin { limpia(); donde = .inicio }; copia(); await espacio() }
+        acc = r; if donde == .formacion && !r.formacion || donde == .admin && r.gestor != true { limpia(); donde = .inicio }; copia(); await espacio() }
     /// Aviso de espacio, solo para el administrador: una vez cada vez que se abre la aplicación, y mientras dure, en el pie
     private func espacio() async { guard acc?.admin == true else { lleno = nil; return }; let u = de; guard let o = try? await nube.ocupado(), de == u, Cerrojo.uno.paso == .abierta else { return }; let n = o.formacion + o.partes; lleno = n >= Nube.AVISO ? n : nil; if lleno != nil && !avisado { avisado = true; avisaLleno = true } }
     /// Vuelve a mirar los permisos y lo que se esté viendo, sin cerrar la aplicación
@@ -35,7 +38,7 @@ import UniformTypeIdentifiers
         if donde == .admin { limpiando = false; sobran = []; await hazlo("Cargando…") { try await self.cargaAdmin(); return "" } } else if donde == .formacion && modo == .mes { await hazlo("Cargando…") { try await self.carga(); return "" } } }
     func copia() { guard acc?.partes == true else { return }; let n = nube
         Task { do { while try await n.sincroniza({ k, t in Task { @MainActor in Centro.uno.subiendo = k < t ? "Subiendo la copia cifrada: \(k) de \(t)" : "" } }) { try await Task.sleep(nanoseconds: 3_000_000_000) }; subiendo = "" } catch { subiendo = "La copia cifrada no se ha completado. \(error.localizedDescription)" } } }
-    func limpia() { turno += 1; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; dice("") }
+    func limpia() { turno += 1; apuntes = [:]; plegados = []; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; dice("") }
     func cierraDialogos() { avisaLleno = false; duda = nil; clave = nil }
     private var sucio: Bool { modo == .editar && borrador != original || modo == .hacer && marcadas.contains { $0 != nil } }
     func sal(_ f: @escaping () -> Void) { if !sucio { return f() }; duda = modo == .editar ? Duda(t: "¿Salir sin guardar el test?", p: "Se pierden los cambios que no has guardado.", b: "Salir", f: f) : Duda(t: "¿Salir del test?", p: "Las respuestas marcadas se pierden. Podrás empezarlo otra vez.", b: "Salir", f: f) }
@@ -56,8 +59,12 @@ import UniformTypeIdentifiers
             try await self.carga(); if !fallos.isEmpty { throw Fallo(fallos.joined(separator: " ")) }; return "\(plural(n, "archivo subido", "archivos subidos"))." } }
     func quita(_ x: Tema, _ a: Material) { duda = Duda(t: "¿Quitar «\(a.nombre)»?", p: "Se borra de Firebase y deja de verlo todo el mundo. Tu archivo no se toca.", b: "Quitar") { self.haz("Quitando…") { try await self.nube.borraArchivo(x.id, a.id); try await self.carga(); return "" } } }
     func ve(_ x: Tema, _ a: Material) { haz("Abriendo «\(a.nombre)»…") { let u = try await self.nube.bajaArchivo(x.id, a.id); if !self.abre(u) { throw Fallo("No se ha podido abrir. Puede que no haya ninguna aplicación para ese tipo de archivo.") }; return "" } }
+    func lee(_ x: Tema, _ a: Material) { if let l = apuntes[a.id] { guard case .mal = l else { return } }; apuntes[a.id] = .cargando; let n = turno, antes = cola
+        cola = Task { await antes?.value; guard n == turno else { return }; let r: Leido; do { r = .listo(try await nube.apuntes(x.id, a.id)) } catch { r = .mal(error.localizedDescription) }; if n == turno { apuntes[a.id] = r } } }
+    func descarga(_ x: Tema, _ a: Material) { guard let u = eligeDestino(a.nombre) else { return }; haz("Descargando «\(a.nombre)»…") { let d = try Data(contentsOf: try await self.nube.bajaArchivo(x.id, a.id)); try d.write(to: u); self.ensena(u); return "Guardado en \(u.path)" } }
+    func borraTest(_ x: Tema) { duda = Duda(t: "¿Borrar el test de «\(x.titulo)»?", p: "Se borran las preguntas y las notas de quien ya lo haya hecho. El material se queda. No se puede recuperar.", b: "Borrar") { self.haz("Borrando…") { try await self.nube.borraTest(x.id); try await self.carga(); return "Test borrado." } } }
     func test(_ x: Tema, _ m: Modo) { haz("Abriendo…") { var m = m
-        do { let e = try await self.nube.test(x.id); if m == .editar && e.bloqueado { throw Fallo("Ya hay quien ha hecho este test. Para cambiarlo, el administrador tiene que borrar antes las respuestas, en «Ver resultados de los alumnos».") }; if m == .hacer && e.respuestas != nil { m = .hecho }
+        do { let e = try await self.nube.test(x.id); if m == .editar && e.bloqueado { throw Fallo("Ya hay quien ha hecho este test. Para cambiarlo, borra antes el test y créalo de nuevo.") }; if m == .hacer && e.respuestas != nil { m = .hecho }
             self.examen = e; self.borrador = e.preguntas.enumerated().map { i, q in Borrador(p: q.p, r: q.r, ok: e.soluciones.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? -1) }; if m == .editar && self.borrador.isEmpty { self.borrador = [Borrador()] }; self.original = self.borrador; self.marcadas = m == .hecho ? e.respuestas! : e.preguntas.map { _ in nil } }
         self.tema = x; self.modo = m; return "" } }
     func guardaTest() { guard let x = tema else { return }; haz("Guardando…") { try await self.nube.guardaTest(x.id, self.borrador); self.modo = .mes; self.tema = nil; try await self.carga(); return "Test guardado." } }
@@ -71,7 +78,7 @@ import UniformTypeIdentifiers
 
     // MARK: administración
     func abreAdmin() { guard donde != .admin else { return }; sal { self.limpia(); self.donde = .admin; self.haz("Cargando…") { try await self.cargaAdmin(); return "" } } }
-    func cargaAdmin() async throws { let g = try await nube.gente(), e = try await nube.copia(), c = e.clave ? try await nube.copias() : []; if donde == .admin { gente = g; estado = e; copias = c } }
+    func cargaAdmin() async throws { let g = try await nube.gente(); guard acc?.admin == true else { if donde == .admin { gente = g }; return }; let e = try await nube.copia(), c = e.clave ? try await nube.copias() : []; if donde == .admin { gente = g; estado = e; copias = c } }
     func abreLimpieza() { let f = { self.limpia(); self.donde = .admin; self.haz("Cargando…") { try await self.cargaLimpieza(); return "" } }; if donde == .admin { f() } else { sal(f) } }
     private func cargaLimpieza() async throws { try await cargaAdmin(); temas = try await nube.temas(); sobran = []; limpiando = true }
     func dejaLimpieza() { limpiando = false; sobran = []; haz("Cargando…") { try await self.cargaAdmin(); return "" } }
@@ -138,11 +145,14 @@ struct VistaFormacion: View { @ObservedObject var C = Centro.uno; @State private
         VStack(alignment: .leading, spacing: 8) { LINEA.frame(height: 1).padding(.bottom, 4)
             if nombre == t.id { Linea(hueco: "Nombre del tema", boton: "Guardar", t: t.titulo, cancela: { nombre = nil }) { nombre = nil; C.cambiaTema(t, $0) } } else { HStack(spacing: 16) { Text(t.titulo).font(.system(size: 16*ESC, weight: .semibold)).fixedSize(horizontal: false, vertical: true); Spacer(); if cursos { Button("Cambiar nombre") { nombre = t.id }.buttonStyle(Enlace()); Button("Borrar tema") { C.borraTema(t) }.buttonStyle(Enlace()) } } }
             if t.archivos.isEmpty { gris("Sin material todavía.") }
-            ForEach(t.archivos) { a in HStack(spacing: 10) { Button(a.nombre) { C.ve(t, a) }.buttonStyle(Enlace()).multilineTextAlignment(.leading); Text(tamano(a.bytes)).font(.system(size: 12*ESC)).foregroundColor(GRIS); Spacer(); if cursos { Button("Quitar") { C.quita(t, a) }.buttonStyle(Enlace()) } } }
+            ForEach(t.archivos) { a in let n = a.nombre.lowercased(), w = n.hasSuffix(".docx"), ve = w && !C.plegados.contains(a.id)
+                HStack(spacing: 14) { HStack(spacing: 10) { if w { Text(a.nombre).fontWeight(.semibold) } else { Button(a.nombre) { C.ve(t, a) }.buttonStyle(Enlace()).multilineTextAlignment(.leading) }; Text(tamano(a.bytes)).font(.system(size: 12*ESC)).foregroundColor(GRIS) }; Spacer(); if w { Button(ve ? "Ocultar" : "Mostrar") { if ve { C.plegados.insert(a.id) } else { C.plegados.remove(a.id) } }.buttonStyle(Enlace()) }; Button("Descargar…") { C.descarga(t, a) }.buttonStyle(Enlace()); if cursos { Button("Quitar") { C.quita(t, a) }.buttonStyle(Enlace()) } }
+                if ve { leido(t, a) }; if cursos && n.hasSuffix(".doc") { gris("Es un Word antiguo. Para que se lea aquí, guárdalo en Word como .docx y súbelo otra vez.") } }
             gris(t.preguntas > 0 ? "Test de \(plural(t.preguntas, "pregunta", "preguntas"))\(t.hecho ? ", hecho" : "")" : "Sin test")
             HStack(spacing: 8) { if cursos { Button("Añadir archivos…") { C.anade(t) }.buttonStyle(Boton()); Button(t.preguntas > 0 ? "Editar test" : "Crear test") { C.test(t, .editar) }.buttonStyle(Boton()) }
-                if t.preguntas > 0 { Button(t.hecho ? "Ver mi resultado" : "Hacer el test") { C.test(t, .hacer) }.buttonStyle(Boton(lleno: !t.hecho)); if C.acc?.notas == true { Button("Ver resultados de los alumnos") { C.abreNotas(t) }.buttonStyle(Boton()) } } }
+                if t.preguntas > 0 { Button(t.hecho ? "Ver mi resultado" : "Hacer el test") { C.test(t, .hacer) }.buttonStyle(Boton(lleno: !t.hecho)); if C.acc?.notas == true { Button("Ver resultados de los alumnos") { C.abreNotas(t) }.buttonStyle(Boton()) }; if cursos { Button("Borrar test…") { C.borraTest(t) }.buttonStyle(Boton(rojo: true)) } } }
         }.frame(maxWidth: 860*ESC, alignment: .leading).padding(.top, 4) }
+    func leido(_ t: Tema, _ a: Material) -> some View { HStack(alignment: .top, spacing: 16) { LINEA.frame(width: 3); VStack(alignment: .leading, spacing: 8) { switch C.apuntes[a.id] { case .listo(let l)?: VistaApuntes(l: l); case .mal(let e)?: Text(e).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true); Button("Volver a probar") { C.lee(t, a) }.buttonStyle(Boton()); default: gris("Cargando los apuntes…") } }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading) }.fixedSize(horizontal: false, vertical: true).padding(.bottom, 10).onAppear { if C.apuntes[a.id] == nil { C.lee(t, a) } } }
     func cabeza(_ t: String) -> some View { HStack { titulo(t); Spacer(); Button("Volver al mes") { C.vuelve() }.buttonStyle(Boton()) } }
     @ViewBuilder var editor: some View { cabeza("Test de «\(C.tema?.titulo ?? "")»"); gris("Escribe las preguntas y marca la respuesta correcta de cada una.")
         ForEach($C.borrador) { $q in let n = (C.borrador.firstIndex { $0.id == q.id } ?? 0) + 1
@@ -174,11 +184,12 @@ struct VistaFormacion: View { @ObservedObject var C = Centro.uno; @State private
             ForEach(C.notas) { g in HStack(alignment: .firstTextBaseline, spacing: 8) { titulo(g.tema.titulo); Text(MES[Int(g.tema.mes.suffix(2)) ?? 1]).foregroundColor(GRIS) }.padding(.top, 12); lista(g) } } } }
 }
 
-struct VistaAdmin: View { @ObservedObject var C = Centro.uno
-    var body: some View { Marco(t: "Administración", p: "Permisos de cada persona y copia de los partes.") { EmptyView() } dentro: { if C.limpiando { limpieza } else { ScrollView { if let e = C.estado { VStack(alignment: .leading, spacing: 10) {
-        titulo("Quién puede entrar"); gris("Aquí sale cada persona después de entrar por primera vez en la aplicación. Las cuentas nuevas se crean en Firebase."); personas
+struct VistaAdmin: View { @ObservedObject var C = Centro.uno; var manda: Bool { C.acc?.admin == true }
+    var body: some View { Marco(t: "Administración", p: manda ? "Permisos de cada persona y copia de los partes." : "Permisos de cada persona.") { EmptyView() } dentro: { if C.limpiando { limpieza } else { ScrollView { if manda ? C.estado != nil : !C.gente.isEmpty { VStack(alignment: .leading, spacing: 10) {
+        titulo("Quién puede entrar"); gris("Aquí sale cada persona después de entrar por primera vez en la aplicación. Las cuentas nuevas se crean en Firebase."); if manda { gris("«Dar permisos» deja que esa persona cambie las otras cuatro casillas a los demás. No puede tocar las suyas, ni las tuyas, ni nombrar a otra.") }; personas
+        if let e = C.estado {
         titulo("Copia de los partes y el histórico").padding(.top, 16); copia(e)
-        titulo("Espacio").padding(.top, 16); gris("Firebase guarda \(tamano(e.formacion + e.partes)) de \(tamano(Nube.CUPO)): \(tamano(e.partes)) de la copia y \(tamano(e.formacion)) de formación."); if C.lleno != nil { Text("Se está llenando: conviene borrar algo.").fontWeight(.semibold).foregroundColor(Color(0xa34a00)) }; Button("Elegir qué borrar…") { C.abreLimpieza() }.buttonStyle(Boton())
+        titulo("Espacio").padding(.top, 16); gris("Firebase guarda \(tamano(e.formacion + e.partes)) de \(tamano(Nube.CUPO)): \(tamano(e.partes)) de la copia y \(tamano(e.formacion)) de formación."); if C.lleno != nil { Text("Se está llenando: conviene borrar algo.").fontWeight(.semibold).foregroundColor(Color(0xa34a00)) }; Button("Elegir qué borrar…") { C.abreLimpieza() }.buttonStyle(Boton()) }
     }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 24) } } } } }
     /// Qué ocupa cada cosa y qué se borra. Lo que se enseña es lo que ocupa en Firebase, un tercio más que el archivo
     var limpieza: some View { let A = C.temas.flatMap { t in t.archivos.map { (t, $0) } }.sorted { $0.1.bytes > $1.1.bytes }, K = C.copias.sorted { $0.bytes > $1.bytes }, e = C.estado ?? EstadoCopia(), o = { (b: Int) in Int((Double(b)*1.34).rounded()) }
@@ -196,10 +207,11 @@ struct VistaAdmin: View { @ObservedObject var C = Centro.uno
     func fecha(_ c: Copia) -> String { c.m.map { $0.fecha.prefix(10).split(separator: "-").reversed().joined(separator: "/") } ?? "" }
     func cabecera(_ l: [String]) -> some View { GridRow { ForEach(l, id: \.self) { Text($0).font(.system(size: 12*ESC, weight: .semibold)).foregroundColor(GRIS) } } }
     var raya: some View { LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal) }
-    var personas: some View { Grid(alignment: .leading, horizontalSpacing: 28*ESC, verticalSpacing: 8*ESC) { cabecera(["Persona", "Última vez", "Partes y memoria", "Formación", "Subir cursos", "Ver notas", ""])
-        ForEach(C.gente) { p in raya; GridRow { Text(p.correo).lineLimit(1).truncationMode(.middle).help(p.correo); Text(p.visto.map(diaDe) ?? "")
-            if p.yo { Text("Administrador, con acceso a todo").gridCellColumns(5) } else { casilla(p, \.partes, "Partes y memoria"); casilla(p, \.formacion, "Formación"); casilla(p, \.cursos, "Subir cursos"); casilla(p, \.notas, "Ver notas")
-                Button("Quitar todo") { var q = p; q.partes = false; q.formacion = false; q.cursos = false; q.notas = false; C.pon(q) }.buttonStyle(Enlace()).disabled(!p.algo) } } } } }
+    var personas: some View { Grid(alignment: .leading, horizontalSpacing: 20*ESC, verticalSpacing: 8*ESC) { cabecera(["Persona", "Última vez", "Partes y memoria", "Formación", "Subir cursos", "Ver notas"] + (manda ? ["Dar permisos", ""] : [""]))
+        ForEach(C.gente) { p in raya; GridRow { Text(p.correo).lineLimit(1).truncationMode(.middle).help(p.correo).frame(minWidth: 190*ESC, alignment: .leading); Text(p.visto.map(diaDe) ?? "")
+            let fijo = p.admin || p.yo && manda ? "Administrador, con acceso a todo" : manda ? "" : p.yo ? "Tu cuenta. Tus permisos los cambia el administrador" : p.gestor ? "También da permisos. Los suyos los cambia el administrador" : ""
+            if !fijo.isEmpty { Text(fijo).gridCellColumns(manda ? 6 : 5) } else { casilla(p, \.partes, "Partes y memoria"); casilla(p, \.formacion, "Formación"); casilla(p, \.cursos, "Subir cursos"); casilla(p, \.notas, "Ver notas"); if manda { casilla(p, \.gestor, "Dar permisos") }
+                Button("Quitar todo") { var q = p; q.partes = false; q.formacion = false; q.cursos = false; q.notas = false; q.gestor = false; C.pon(q) }.buttonStyle(Enlace()).disabled(!p.algo) } } } } }
     func casilla(_ p: Persona, _ k: WritableKeyPath<Persona, Bool>, _ t: String) -> some View { Toggle("", isOn: Binding(get: { p[keyPath: k] }, set: { var q = p; q[keyPath: k] = $0; C.pon(q) })).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("\(t): \(p.correo)") }
     @ViewBuilder func copia(_ e: EstadoCopia) -> some View {
         if !e.activa { gris("Sin activar: los partes y el histórico no salen de cada ordenador. Si la activas, se cifran antes de subirlos y solo se pueden abrir con una clave que tendrás tú. Ni Google ni los demás usuarios pueden leerlos."); gris("Llevan datos personales y de salud. Antes de activarla, confirma con la agrupación o el ayuntamiento que se pueden guardar en Firebase."); Button("Activar la copia…") { C.activa() }.buttonStyle(Boton()) }

@@ -13,15 +13,16 @@ struct Cruce: Codable { var servicios: Int, comunes: Int, soloPartes: Int, conPa
     var antMeses: [Anterior?], vacios: [Int], excluidos: Bool }      // año anterior mes a mes; servicios sin ningún asistente, por meses, y si se han dejado fuera
 
 // MARK: lectura del Excel
-func abrirZip(_ d: Data) -> [String: Data] {
-    let b = [UInt8](d); var o: [String: Data] = [:]
+/// Lee un ZIP (los .xlsx y .docx lo son). quiere: qué archivos interesan
+func abrirZip(_ d: Data, _ quiere: (String) -> Bool) -> [String: Data] {
+    let b = [UInt8](d); var o: [String: Data] = [:], queda = 300_000_000
     func n(_ i: Int, _ k: Int) -> Int { i >= 0 && i+k <= b.count ? (0..<k).reduce(0) { $0 | Int(b[i+$1]) << (8*$1) } : 0 }
     guard b.count > 22, let f = stride(from: b.count-22, through: max(0, b.count-65557), by: -1).first(where: { n($0, 4) == 0x06054b50 }) else { return o }
     var p = n(f+16, 4)
     for _ in 0..<n(f+10, 2) where n(p, 4) == 0x02014b50 {
         let met = n(p+10, 2), c = n(p+20, 4), t = n(p+24, 4), l = n(p+28, 2), loc = n(p+42, 4)
         let i = loc + 30 + n(loc+26, 2) + n(loc+28, 2)
-        if p+46+l <= b.count, i+c <= b.count, t < 200_000_000, let nom = String(bytes: b[(p+46)..<(p+46+l)], encoding: .utf8), nom.hasPrefix("xl/") {
+        if p+46+l <= b.count, i+c <= b.count, t < min(200_000_000, queda), let nom = String(bytes: b[(p+46)..<(p+46+l)], encoding: .utf8), quiere(nom) { queda -= max(t, c)
             if met == 0 { o[nom] = Data(b[i..<(i+c)]) }
             else if met == 8, t > 0 { var s = [UInt8](repeating: 0, count: t)
                 let r = b.withUnsafeBufferPointer { compression_decode_buffer(&s, t, $0.baseAddress! + i, c, nil, COMPRESSION_ZLIB) }; if r == t { o[nom] = Data(s) } } }
@@ -48,7 +49,7 @@ func minutos(_ s: String) -> Int? {
 }
 func dias(_ a: Int, _ m: Int, _ d: Int) -> Int { let y = m <= 2 ? a-1 : a, e = y/400, r = y - e*400, q = (153*(m + (m > 2 ? -3 : 9)) + 2)/5 + d - 1; return e*146097 + r*365 + r/4 - r/100 + q - 719468 }
 func leerHistorico(_ d: Data, _ nombre: String) throws -> Historico {
-    let z = abrirZip(d), malo = Fallo("Ese Excel no es el histórico de servicios: tiene que ser el que exporta la aplicación, con las columnas «fecha», «tipo», «hora_inicio», «hora_fin» y «total_asistentes».")
+    let z = abrirZip(d) { $0.hasPrefix("xl/") }, malo = Fallo("Ese Excel no es el histórico de servicios: tiene que ser el que exporta la aplicación, con las columnas «fecha», «tipo», «hora_inicio», «hora_fin» y «total_asistentes».")
     guard let x = z["xl/worksheets/sheet1.xml"] ?? z.filter({ $0.key.hasPrefix("xl/worksheets/") && $0.key.hasSuffix(".xml") }).min(by: { $0.key < $1.key })?.value else { throw malo }
     let h = Hoja.lee(x, z["xl/sharedStrings.xml"].map { Hoja.lee($0).textos } ?? []).filas
     guard let c0 = h.first else { throw malo }

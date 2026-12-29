@@ -1,8 +1,8 @@
 <p align="center"><img src="recursos/logo-app.png" width="260" alt="Protección Civil Guadarrama"></p>
 
-# PC Administración
+# PC Plataforma
 
-Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos. Desde la 2.1.0.0 tiene un centro de formación, con el material y los test de cada mes.
+Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil», y hasta la 2.1.0.1, «PC Administración». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos. Desde la 2.1.0.0 tiene un centro de formación, con el material y los test de cada mes.
 
 Los partes se leen y se guardan en tu ordenador. Solo salen de él si el administrador activa la copia en Firebase, y entonces se cifran antes de subirlos. La aplicación se conecta a internet para comprobar tu cuenta, para la formación y la copia (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
 
@@ -14,8 +14,8 @@ Los partes se leen y se guardan en tu ordenador. Solo salen de él si el adminis
 
 | Sistema | Archivo |
 | --- | --- |
-| Mac (macOS 13 o posterior) | [Descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Administracion-Mac.dmg) |
-| Windows (64 bits) | [Descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Administracion-Windows.exe) |
+| Mac (macOS 13 o posterior) | [Descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Plataforma-Mac.dmg) |
+| Windows (64 bits) | [Descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Plataforma-Windows.exe) |
 
 ## Instalar
 
@@ -103,16 +103,22 @@ Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
 Se abre con el botón de la pantalla de inicio. A la izquierda están los doce meses del año y a la derecha los temas del mes, cada uno con su material y su test.
 
-- **Quien tiene acceso a la formación** abre el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
-- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno.
+- **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
+- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo.
 - **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo el año» añade la media de cada una. Los dos se exportan en PDF.
-- **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, no se puede cambiar hasta que el administrador borre las respuestas.
+- **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, las preguntas no se pueden cambiar: hay que borrar el test y crearlo otra vez. El administrador también puede borrar solo las respuestas, para que se repita el mismo.
+
+Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: títulos, listas, tablas, imágenes, enlaces y notas al pie. «Ocultar» los pliega. Los gráficos, los dibujos y las imágenes en formatos propios de Word no se ven ahí; un aviso indica dónde están, y salen al descargar el documento. Los `.doc` antiguos hay que guardarlos antes como `.docx`.
 
 «‹ Atrás» vuelve a la pantalla de subir archivos.
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con cuatro casillas: partes y memoria, formación, subir cursos y ver notas. «Quitar todo» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con cinco casillas: partes y memoria, formación, subir cursos, ver notas y dar permisos. «Quitar todo» la deja sin acceso.
+
+Quien puede dar permisos cambia las cuatro primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
+
+El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
 Los permisos de formación los comprueba Firebase. El de partes lo aplica la aplicación la próxima vez que se conecta, y no borra lo que esa persona ya tuviera en su ordenador. «Recargar», abajo, vuelve a mirar los permisos sin cerrar la aplicación.
 
@@ -203,6 +209,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `Caja.swift` | Cifrado de lo guardado y pantallas de entrada (Mac) |
 | `Nube.swift` | Permisos, formación y copia cifrada en Firebase (Mac) |
 | `Formacion.swift` | Pantallas de formación y administración (Mac) |
+| `Apuntes.swift` | Lectura de los apuntes en Word (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
@@ -211,7 +218,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Las de Firebase, en `Nube.swift` y en `windows/nube.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Las de Firebase, en `Nube.swift` y en `windows/nube.js`. Las de los apuntes en Word, en `Apuntes.swift` y en `windows/apuntes.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 

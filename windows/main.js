@@ -1,12 +1,12 @@
 const { app, BrowserWindow, nativeImage, ipcMain, dialog, shell, Menu, net } = require('electron');
-const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const REC = path.join(__dirname, 'recursos');
 const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const consola = arg > 0 && !app.isPackaged ?      // solo para pruebas: la aplicación instalada siempre pide la cuenta
   { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio'), periodo: opcion('--periodo'), sinVacios: process.argv.includes('--sin-vacios') } : null;
 let win, ocr;
-// los datos siguen en la carpeta de siempre, aunque la aplicación haya cambiado de nombre en la 1.2.5.1
-if (path.basename(app.getPath('userData')) === 'PC Administracion') app.setPath('userData', path.join(app.getPath('appData'), 'Memoria Proteccion Civil'));
+// los datos siguen en la carpeta de siempre, aunque la aplicación haya cambiado de nombre en la 1.2.5.1 y en la 2.1.0.2
+if (['PC Administracion', 'PC Plataforma'].includes(path.basename(app.getPath('userData')))) app.setPath('userData', path.join(app.getPath('appData'), 'Memoria Proteccion Civil'));
 
 function pdfs(dir) {
   const o = [];
@@ -27,10 +27,12 @@ ipcMain.handle('cuenta', async (_, que, ...a) => { if (consola) return { paso: '
 const TEMPORAL = path.join(app.getPath('temp'), 'memoria-formacion'); let _nube; const nube = () => _nube ??= require('./nube.js')({ caja: caja(), cuenta, pide: (u, o) => net.fetch(u, o), base: () => PRUEBAS?.pines ?? leerJSON(path.join(REC, 'cuentas.json')).pines, temporal: TEMPORAL, avisa: (t, x) => { if (win && !win.isDestroyed()) win.webContents.send('nube', t, x); } });
 const NUBE = { eligeYSube: async t => { const d = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Material del curso', extensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'odp', 'ods', 'txt', 'jpg', 'jpeg', 'png'] }], buttonLabel: 'Subir' }); if (d.canceled) return {}; const fallos = []; let n = 0; for (const p of d.filePaths) try { await nube().subeArchivo(t, p); n++; } catch (e) { fallos.push(e.message); } return { n, fallos }; },
   abreArchivo: async (t, a) => { const e = await shell.openPath(await nube().bajaArchivo(t, a)); if (e) throw new Error('No se ha podido abrir. Puede que no haya ninguna aplicación para ese tipo de archivo.'); },
+  descarga: async (t, a, n) => { const d = await dialog.showSaveDialog(win, { title: 'Descargar', defaultPath: path.join(app.getPath('downloads'), require('./nube.js').limpio(n)) }); if (d.canceled || !d.filePath) return null; fs.copyFileSync(await nube().bajaArchivo(t, a), d.filePath); shell.showItemInFolder(d.filePath); return d.filePath; },
+  abreEnlace: async u => { if (!/^(https?:\/\/|mailto:)/i.test(u)) throw new Error('Ese enlace no se puede abrir.'); await shell.openExternal(u); },
   bajaCopia: async (u, i) => { const d = await dialog.showOpenDialog(win, { title: 'Elige dónde guardar la copia.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' }); return d.canceled ? null : nube().bajaCopia(u, i, d.filePaths[0]); },
   guardaNotas: async ({ nombre, cab, piezas }) => { const d = await dialog.showSaveDialog(win, { title: 'Guardar los resultados', defaultPath: path.join(app.getPath('documents'), nombre.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120) + '.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] }); if (d.canceled || !d.filePath) return null; const url = n => 'data:image/png;base64,' + fs.readFileSync(path.join(REC, n)).toString('base64'), t = nativeImage.createFromPath(path.join(REC, 'logo.png')).getSize();
     const p = /\.pdf$/i.test(d.filePath) ? d.filePath : d.filePath + '.pdf'; fs.writeFileSync(p, await hazPDF({ cab, marca: url('marca.png'), piezas: [{ k: 'img', src: url('logo.png'), cm: 4.5, r: t.height / t.width, antes: 0, alt: 'Protección Civil Guadarrama' }, ...piezas] })); shell.showItemInFolder(p); return p; } };
-const DIRECTAS = ['espacio', 'borraVarios', 'acceso', 'gente', 'ponAcceso', 'temas', 'creaTema', 'cambiaTema', 'borraTema', 'borraArchivo', 'test', 'guardaTest', 'enviaTest', 'resultados', 'reinicia', 'copia', 'activaCopia', 'verClave', 'meteClave', 'sincroniza', 'copias', 'borraCopia'];
+const DIRECTAS = ['espacio', 'borraVarios', 'acceso', 'gente', 'ponAcceso', 'temas', 'creaTema', 'cambiaTema', 'borraTema', 'borraArchivo', 'apuntes', 'borraTest', 'test', 'guardaTest', 'enviaTest', 'resultados', 'reinicia', 'copia', 'activaCopia', 'verClave', 'meteClave', 'sincroniza', 'copias', 'borraCopia'];
 ipcMain.handle('nube', async (_, que, ...a) => { try { if (consola) return { ok: { partes: true } }; const f = Object.hasOwn(NUBE, que) ? NUBE[que] : DIRECTAS.includes(que) ? nube()[que] : null; if (!f) throw new Error('Orden desconocida.'); return { ok: await f(...a) }; } catch (e) { return { error: e.message }; } });
 app.on('will-quit', () => { try { fs.rmSync(TEMPORAL, { recursive: true, force: true }); } catch {} });
 // nunca pisa un archivo: añade (2), (3)… Los que van juntos llevan el mismo número
@@ -93,17 +95,9 @@ ipcMain.handle('guardaLectura', (_, id, analisis) => caja().escribe(caja().dir(i
 ipcMain.handle('quitaCopia', (_, id) => caja().borra(caja().dir(id))); ipcMain.handle('quitaAlteradas', () => caja().quitaAlteradas());
 ipcMain.handle('ocupa', () => caja().ocupa());
 // histórico de la aplicación (en Mac, Historico.swift): un xlsx es un ZIP
-function abreZip(b) {
-  const o = {}; let f = b.length - 22; while (f >= Math.max(0, b.length - 65557) && b.readUInt32LE(f) !== 0x06054b50) f--; if (f < 0 || b.length < 22 || b.readUInt32LE(f) !== 0x06054b50) return o;
-  let p = b.readUInt32LE(f + 16);
-  for (let k = b.readUInt16LE(f + 10); k > 0 && p + 46 <= b.length && b.readUInt32LE(p) === 0x02014b50; k--) {
-    const met = b.readUInt16LE(p + 10), c = b.readUInt32LE(p + 20), l = b.readUInt16LE(p + 28), loc = b.readUInt32LE(p + 42), nom = b.toString('utf8', p + 46, p + 46 + l);
-    if (nom.startsWith('xl/') && !nom.endsWith('/') && loc + 30 <= b.length) { const i = loc + 30 + b.readUInt16LE(loc + 26) + b.readUInt16LE(loc + 28), d = b.subarray(i, i + c); o[nom] = met === 8 ? zlib.inflateRawSync(d, { maxOutputLength: 2e8 }) : d; }
-    p += 46 + l + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32); }
-  return o;
-}
+const { abreZip } = require('./zip.js');
 ipcMain.handle('eligeHistorico', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }], buttonLabel: 'Usar este histórico' }); return r.canceled ? null : r.filePaths[0]; });
-ipcMain.handle('leeExcel', (_, p) => { let z = {}; const b = fs.readFileSync(p); try { z = abreZip(b); } catch {} const h = z['xl/worksheets/sheet1.xml'] ?? z[Object.keys(z).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]]; return { hoja: h?.toString('utf8') ?? null, cadenas: z['xl/sharedStrings.xml']?.toString('utf8') ?? null, nombre: path.basename(p) }; });
+ipcMain.handle('leeExcel', (_, p) => { let z = {}; const b = fs.readFileSync(p); try { z = abreZip(b, n => n.startsWith('xl/')); } catch {} const h = z['xl/worksheets/sheet1.xml'] ?? z[Object.keys(z).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]]; return { hoja: h?.toString('utf8') ?? null, cadenas: z['xl/sharedStrings.xml']?.toString('utf8') ?? null, nombre: path.basename(p) }; });
 ipcMain.handle('historico', () => { if (consola) return { hist: null }; try { return { hist: caja().json('historico') }; } catch { return { hist: null, alterado: true }; } });
 ipcMain.handle('guardaHistorico', (_, h, p) => { caja().escribe('historico', JSON.stringify(h)); if (p) { caja().escribe('excel', fs.readFileSync(p)); caja().escribe('excelNombre', JSON.stringify({ nombre: path.basename(p), fecha: new Date().toISOString() })); } });
 ipcMain.handle('quitaHistorico', () => { for (const n of ['historico', 'excel', 'excelNombre']) caja().borra(n); });
@@ -160,7 +154,7 @@ app.whenReady().then(() => {
   if (!primera) return;
   try { for (const d of fs.readdirSync(app.getPath('temp'))) if (d.startsWith('memoria-') && fs.existsSync(path.join(app.getPath('temp'), d, 'instalador.exe')) && Date.now() - fs.statSync(path.join(app.getPath('temp'), d)).mtimeMs > 36e5) fs.rmSync(path.join(app.getPath('temp'), d), { recursive: true, force: true }); } catch {}      // instaladores ya usados
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-  win = new BrowserWindow({ width: 1080, height: 860, minWidth: 940, minHeight: 640, show: !consola, title: 'PC Administración', icon: path.join(__dirname, 'icono.ico'),
+  win = new BrowserWindow({ width: 1080, height: 860, minWidth: 940, minHeight: 640, show: !consola, title: 'PC Plataforma', icon: path.join(__dirname, 'icono.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   // en ventanas grandes todo crece en proporción, en vez de quedarse pequeño en medio de la pantalla
   const escala = () => { const [w, h] = win.getContentSize(); win.webContents.setZoomFactor(Math.round(100 * Math.min(1.8, Math.max(1, Math.min(w / 1400, h / 1000)))) / 100); };

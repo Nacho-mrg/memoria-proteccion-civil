@@ -126,7 +126,7 @@ func generarPDF(_ d: Doc, _ cabecera: String) -> Data {
         if h.nueva || (y + h.antes + h.alto > abajo) || (h.junto && y + pide > abajo && pide < abajo - arriba) { pag += 1; y = arriba } else { y += h.antes }
         donde.append((pag, y)); if let m = h.marca { paginas[m] = pag; sitio[m] = y }; y += h.alto + h.despues }
     let datos = NSMutableData(), total = pag; var caja = CGRect(x: 0, y: 0, width: W, height: H)
-    guard let cons = CGDataConsumer(data: datos), let c = CGContext(consumer: cons, mediaBox: &caja, [kCGPDFContextTitle: cabecera, kCGPDFContextCreator: "PC Administración"] as CFDictionary) else { return Data() }
+    guard let cons = CGDataConsumer(data: datos), let c = CGContext(consumer: cons, mediaBox: &caja, [kCGPDFContextTitle: cabecera, kCGPDFContextCreator: "PC Plataforma"] as CFDictionary) else { return Data() }
     let marca = NSImage(data: recurso("marca.png"))
     for q in 0...total { pag = q; c.beginPDFPage(nil); c.translateBy(x: 0, y: H); c.scaleBy(x: 1, y: -1); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
         if q > 0 {

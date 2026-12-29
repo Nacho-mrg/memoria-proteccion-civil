@@ -3,8 +3,8 @@ import CryptoKit
 
 // Lo que se guarda en Firebase (Realtime Database): permisos, centro de formación y copia cifrada de partes e histórico. En Windows, windows/nube.js: cambiar los dos a la vez.
 // Quién puede leer y escribir cada cosa lo deciden las reglas (recursos/reglas-firebase.json), no la aplicación. El reparto de los datos está explicado en nube.js.
-struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var notas: Bool? = nil, error: String? = nil, sinRed: Bool? = nil }
-struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool, notas: Bool; var id: String { uid }; var algo: Bool { partes || formacion || cursos || notas } }
+struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var notas: Bool? = nil, gestor: Bool? = nil, error: String? = nil, sinRed: Bool? = nil }
+struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool, notas: Bool, gestor = false, admin = false; var id: String { uid }; var algo: Bool { partes || formacion || cursos || notas || gestor } }
 struct Material: Identifiable, Equatable { var id: String, nombre: String, bytes: Int }
 struct Tema: Identifiable, Equatable { var id: String, mes: String, titulo: String, creado: Double, preguntas: Int, hecho: Bool, archivos: [Material] }
 struct Pregunta: Codable, Equatable { var p: String, r: [String] }
@@ -38,7 +38,7 @@ func limpiaNombre(_ n: String) -> String { var b = n.replacingOccurrences(of: "\
 
 final class Nube: @unchecked Sendable {
     struct Malo: LocalizedError { var texto: String; var negado = false; var red = false; var errorDescription: String? { texto } }
-    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, AVISO = 600_000_000, SIN = "No tienes permiso para hacer esto.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
+    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, AVISO = 600_000_000, SIN = "No tienes permiso para hacer esto.", REGLAS = "Firebase no lo acepta. El administrador tiene que poner antes las reglas de la 2.1.0.2.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
     static let EXTENSIONES = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "odp", "ods", "txt", "jpg", "jpeg", "png"], TEMPORAL = FileManager.default.temporaryDirectory.appendingPathComponent("memoria-formacion")
     private let cuenta: Cuenta, cerrojo = NSLock(); private var marcha = false, yo = Acceso()
     init(_ c: Cuenta) { cuenta = c }
@@ -70,15 +70,15 @@ final class Nube: @unchecked Sendable {
     // MARK: permisos. Sin conexión valen los últimos que se comprobaron
     func acceso() async -> Acceso { let u = Caja.uid ?? ""
         do { _ = try uid(); let (propio, x) = try await si("accesos/\(u)"); guard propio else { throw Malo(texto: "El administrador todavía no ha puesto en Firebase las reglas de esta versión.") }; let (admin, a) = try await si("admin"), y = x as? D ?? [:]
-            do { try await llama("PUT", "personas/\(u)", ["correo": Caja.correo.lowercased(), "visto": Self.HORA]) } catch let e as Malo where !e.red {}
-            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true || y["notas"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil, notas: admin || y["notas"] as? Bool == true)
+            let ficha: D = ["correo": Caja.correo.lowercased(), "visto": Self.HORA]; do { try await llama("PUT", "personas/\(u)", admin ? ficha.merging(["admin": true]) { a, _ in a } : ficha) } catch let e as Malo where !e.red { if admin { do { try await llama("PUT", "personas/\(u)", ficha) } catch let e as Malo where !e.red {} } }
+            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true || y["notas"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil, notas: admin || y["notas"] as? Bool == true, gestor: admin || y["gestor"] as? Bool == true)
             conCerrojo { yo = r }; if Caja.uid == u { try Caja.escribe("acceso", JSONEncoder().encode(r)) }; return r
         } catch { if (error as? Malo)?.red == true || (error as? Cuenta.Malo)?.red == true, var g = (try? Caja.lee("acceso")).flatMap({ $0 }).flatMap({ try? JSONDecoder().decode(Acceso.self, from: $0) }), g.uid == u { conCerrojo { yo = g }; g.sinRed = true; return g }
             return Acceso(uid: u, error: error.localizedDescription) } }
     func gente() async throws -> [Persona] { let p = try await mapa("personas"), a = try await mapa("accesos"), u = try uid()
-        return Set(p.keys).union(a.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false, notas: y["notas"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
-    func ponAcceso(_ p: Persona) async throws { var x = ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]; if p.notas { x["notas"] = true }
-        do { try await llama("PUT", "accesos/\(id(p.uid))", x) } catch let e as Malo where e.negado && mio.admin && p.notas { throw Malo(texto: "Firebase no acepta el permiso de ver notas. Pon antes las reglas de la 2.1.0.1.") } }
+        return Set(p.keys).union(a.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false, notas: y["notas"] as? Bool ?? false, gestor: y["gestor"] as? Bool ?? false, admin: x?["admin"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
+    func ponAcceso(_ p: Persona) async throws { var x = ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]; if p.notas { x["notas"] = true }; if p.gestor { x["gestor"] = true }
+        do { try await llama("PUT", "accesos/\(id(p.uid))", x) } catch let e as Malo where e.negado && (mio.admin ? p.notas || p.gestor : mio.gestor == true) { throw Malo(texto: mio.admin ? Self.REGLAS : "Los permisos de esa persona solo los cambia el administrador.") } }
 
     // MARK: formación
     func ocupado() async throws -> (formacion: Int, partes: Int) { let t = try await si("temas").1 as? D ?? [:], s = try await si("subidos").1 as? D ?? [:]
@@ -91,26 +91,31 @@ final class Nube: @unchecked Sendable {
     private func titulo(_ t: String) throws -> String { let t = String(t.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)); if t.isEmpty { throw Malo(texto: "Escribe el nombre del tema.") }; return t }
     @discardableResult func creaTema(_ mes: String, _ t: String) async throws -> String { let i = Self.nuevoId(); try await llama("PUT", "temas/\(i)", ["mes": mes, "titulo": titulo(t), "autor": uid(), "creado": Int(Date().timeIntervalSince1970*1000)] as D); return i }
     func cambiaTema(_ i: String, _ t: String) async throws { try await llama("PUT", "temas/\(id(i))/titulo", titulo(t)) }
-    private func sinRespuestas(_ i: String) async throws -> D { var x: D = ["respondidos/\(i)": NSNull()]; for (u, l) in try await mapa("resultados") where (l as? D)?[i] != nil { x["resultados/\(u)/\(i)"] = NSNull() }; return x }
-    func borraTema(_ i: String) async throws { try id(i); var x: D = [:]; for k in ["temas", "archivos", "preguntas", "soluciones"] { x["\(k)/\(i)"] = NSNull() }; if mio.admin { x.merge(try await sinRespuestas(i)) { a, _ in a } }
-        do { try await junto(x) } catch let e as Malo where e.negado { throw Malo(texto: "Este tema ya tiene test hechos. Solo puede borrarlo el administrador.") } }
+    /// Quien sube cursos no puede leer las notas: las quita a ciegas, a todas las personas que han entrado alguna vez
+    private func sinRespuestas(_ i: String) async throws -> D { let (ve, r) = try await si("resultados"), l = ve ? (r as? D ?? [:]).filter { ($0.value as? D)?[i] != nil }.map(\.key) : Array((try await si("personas").1 as? D ?? [:]).keys); var x: D = ["respondidos/\(i)": NSNull()]; for u in l { x["resultados/\(u)/\(i)"] = NSNull() }; return x }
+    private func quita(_ x: D) async throws { do { try await junto(x) } catch let e as Malo where e.negado && mio.cursos { throw Malo(texto: Self.REGLAS) } }
+    /// El test con sus notas; el tema y el material se quedan
+    func borraTest(_ i: String) async throws { try id(i); try await quita(["preguntas/\(i)": NSNull(), "soluciones/\(i)": NSNull(), "temas/\(i)/preguntas": 0].merging(try await sinRespuestas(i)) { a, _ in a }) }
+    func borraTema(_ i: String) async throws { try id(i); var x: D = [:]; for k in ["temas", "archivos", "preguntas", "soluciones"] { x["\(k)/\(i)"] = NSNull() }; x.merge(try await sinRespuestas(i)) { a, _ in a }; try await quita(x) }
     func subeArchivo(_ i: String, _ u: URL, _ avance: @escaping @Sendable (String, Double) -> Void = { _, _ in }) async throws { try id(i); let nom = limpiaNombre(u.lastPathComponent.precomposedStringWithCanonicalMapping)
         guard Self.EXTENSIONES.contains(u.pathExtension.lowercased()) else { throw Malo(texto: "«\(nom)» no se puede subir. Valen PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes.") }
         let t = try u.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0; if t > Self.MAXIMO { throw Malo(texto: "«\(nom)» ocupa más de 60 MB.") }; if t == 0 { throw Malo(texto: "«\(nom)» está vacío.") }; try await cabe(t)
         let b = try Data(contentsOf: u), a = Self.nuevoId(), l = trozos(b)
         do { for (k, x) in l.enumerated() { avance(nom, Double(k)/Double(l.count)); try await llama("PUT", "archivos/\(i)/\(a)/\(k)", x, 180) }; try await llama("PUT", "temas/\(i)/archivos/\(a)", ["nombre": nom, "bytes": b.count, "sha": sha256(b), "trozos": l.count] as D) } catch { try? await llama("PUT", "archivos/\(i)/\(a)", NSNull()); throw error } }
     func borraArchivo(_ i: String, _ a: String) async throws { try await junto(["temas/\(id(i))/archivos/\(id(a))": NSNull(), "archivos/\(i)/\(a)": NSNull()]) }
-    func bajaArchivo(_ i: String, _ a: String) async throws -> URL { guard let f = try await lee("temas/\(id(i))/archivos/\(id(a))") as? D, let nom = (f["nombre"] as? String).map(limpiaNombre) else { throw Malo(texto: "Ese archivo ya no está.") }
-        let d = Self.TEMPORAL.appendingPathComponent(a), p = d.appendingPathComponent(nom); guard Self.EXTENSIONES.contains(p.pathExtension.lowercased()) else { throw Malo(texto: "Ese tipo de archivo no se abre desde aquí.") }
+    private func cuerpo(_ i: String, _ a: String) async throws -> (String, Data) { guard let f = try await lee("temas/\(id(i))/archivos/\(id(a))") as? D, let nom = (f["nombre"] as? String).map(limpiaNombre) else { throw Malo(texto: "Ese archivo ya no está.") }
+        guard Self.EXTENSIONES.contains((nom as NSString).pathExtension.lowercased()) else { throw Malo(texto: "Ese tipo de archivo no se abre desde aquí.") }
         var b = Data(); for k in 0..<max(0, min(100, Int(n(f["trozos"]) ?? 0))) { guard let s = try await llama("GET", "archivos/\(i)/\(a)/\(k)", nil, 180) as? String, let x = Data(base64Encoded: s) else { break }; b += x }
-        guard sha256(b) == f["sha"] as? String else { throw Malo(texto: "El archivo ha llegado dañado. Vuelve a probar.") }; try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); try b.write(to: p); return p }
+        guard sha256(b) == f["sha"] as? String else { throw Malo(texto: "El archivo ha llegado dañado. Vuelve a probar.") }; return (nom, b) }
+    func apuntes(_ i: String, _ a: String) async throws -> [Bloque] { try LectorWord.lee(await cuerpo(i, a).1) }
+    func bajaArchivo(_ i: String, _ a: String) async throws -> URL { let (nom, b) = try await cuerpo(i, a), d = Self.TEMPORAL.appendingPathComponent(a), p = d.appendingPathComponent(nom); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); try b.write(to: p); return p }
 
     // MARK: test. Las respuestas correctas no se pueden leer hasta haberlo hecho
     func test(_ i: String) async throws -> Examen { try id(i); let u = try uid(), p = try await lee("preguntas/\(i)"), s = try await si("soluciones/\(i)").1, r = try await lee("resultados/\(u)/\(i)") as? D, b = mio.cursos ? try await si("respondidos/\(i)").1 != nil : false
         return Examen(preguntas: Self.de(p, [Pregunta].self) ?? [], soluciones: Self.de(s, [Int].self), respuestas: Self.de(r?["respuestas"], [Int].self), bloqueado: b) }
     func guardaTest(_ i: String, _ l: [Borrador]) async throws { try id(i); let q = try l.enumerated().map { k, x -> Pregunta in let p = x.p.trimmingCharacters(in: .whitespacesAndNewlines), r = x.r.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             if p.isEmpty { throw Malo(texto: "Falta el texto de la pregunta \(k+1).") }; if r.count < 2 || r.contains("") { throw Malo(texto: "La pregunta \(k+1) tiene respuestas vacías.") }; if Set(r).count < r.count { throw Malo(texto: "La pregunta \(k+1) tiene dos respuestas iguales.") }; if !r.indices.contains(x.ok) { throw Malo(texto: "Marca la respuesta correcta de la pregunta \(k+1).") }; return Pregunta(p: p, r: r) }
-        if try await si("respondidos/\(i)").1 != nil { throw Malo(texto: "Ya hay quien ha hecho este test. Para cambiarlo, el administrador tiene que borrar antes las respuestas.") }
+        if try await si("respondidos/\(i)").1 != nil { throw Malo(texto: "Ya hay quien ha hecho este test. Para cambiarlo, borra antes el test y créalo de nuevo.") }
         try await junto(["preguntas/\(i)": q.isEmpty ? NSNull() : Self.json(q), "soluciones/\(i)": q.isEmpty ? NSNull() : Self.json(l.map(\.ok)), "temas/\(i)/preguntas": q.count]) }
     func enviaTest(_ i: String, _ r: [Int]) async throws -> Examen { let t = try await test(i); if t.respuestas != nil { throw Malo(texto: "Ya habías hecho este test.") }
         guard r.count == t.preguntas.count, zip(r, t.preguntas).allSatisfy({ $1.r.indices.contains($0) }) else { throw Malo(texto: "El test ha cambiado o falta alguna respuesta. Vuelve a abrirlo.") }
