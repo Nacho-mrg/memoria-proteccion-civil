@@ -4,7 +4,7 @@
 
 Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil», y hasta la 2.1.0.1, «PC Administración». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos. Desde la 2.1.0.0 tiene un centro de formación, con el material y los test de cada mes.
 
-Los partes se leen y se guardan en tu ordenador. Solo salen de él si el administrador activa la copia en Firebase, y entonces se cifran antes de subirlos. La aplicación se conecta a internet para comprobar tu cuenta, para la formación y la copia (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
+Los partes se leen y se guardan en tu ordenador. Solo salen de él si el administrador los sube a la nube o activa la copia de seguridad, las dos en Firebase, y siempre se cifran antes de subirlos. La aplicación se conecta a internet para comprobar tu cuenta, para la formación, los partes compartidos y la copia (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
 
 ![Panel con el cuadrante del año](capturas/panel.png)
 
@@ -114,22 +114,40 @@ Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: t
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con cinco casillas: partes y memoria, formación, subir cursos, ver notas y dar permisos. «Quitar todo» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona con cuenta, haya entrado ya o no, con seis casillas: partes y memoria, formación, subir cursos, ver notas, crear usuarios y dar permisos. «Quitar todo» la deja sin acceso.
 
-Quien puede dar permisos cambia las cuatro primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia las cinco primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
-Los permisos de formación los comprueba Firebase. El de partes lo aplica la aplicación la próxima vez que se conecta, y no borra lo que esa persona ya tuviera en su ordenador. «Recargar», abajo, vuelve a mirar los permisos sin cerrar la aplicación.
+Los permisos de formación los comprueba Firebase. También el de los partes compartidos: al quitarlo, lo que esa persona hubiera descargado se borra de su ordenador la próxima vez que la aplicación se conecta. Las carpetas que haya metido ella no se tocan. «Recargar», abajo, vuelve a mirar los permisos sin cerrar la aplicación.
 
-### Copia de los partes y el histórico
+### Usuarios nuevos
 
-Viene desactivada. Si el administrador la activa, cada ordenador con permiso de partes sube sus carpetas guardadas y su Excel del histórico. Se cifran antes de salir y solo se abren con la clave del administrador: ni Google ni los demás usuarios pueden leerlos.
+Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Administración» escribe el correo y la aplicación enseña una sola vez una contraseña provisional, que la persona cambia al entrar. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
+
+Si ya había una cuenta con ese correo, solo el administrador puede autorizarla. Una cuenta creada por otro camino no puede guardar nada ni sale en la lista hasta que se autoriza.
+
+### Partes e histórico en la nube
+
+El administrador sube desde «Administración» la carpeta de un año, que antes tiene que haber metido en la aplicación, y el Excel del histórico. Quien tiene «Partes y memoria» los encuentra en la pantalla de inicio:
+
+- La carpeta se descarga la primera vez que se abre y queda cifrada en ese ordenador. Después solo se bajan los cambios. Sin conexión se abre lo último descargado.
+- El histórico se añade solo.
+- Se suben los PDF y la portada; otros archivos de la carpeta, como los Word, no.
+
+En «Ver y cambiar…» el administrador abre, renombra y quita partes, y añade otros en la carpeta que elija. También puede cambiar el año entero por la carpeta de su ordenador, cambiar el Excel o borrarlo todo de la nube.
+
+Los archivos van cifrados con una clave que guarda Firebase y que las reglas solo entregan a quien tiene el permiso. Eso significa que quien controla el proyecto de Firebase, y Google, podrían llegar a abrirlos. Hace falta el visto bueno de la agrupación o del ayuntamiento antes de subirlos.
+
+### Copia de seguridad de cada ordenador
+
+Es aparte de lo compartido y viene desactivada. Si el administrador la activa, cada ordenador con permiso de partes sube sus carpetas guardadas y su Excel del histórico. Se cifran antes de salir y solo se abren con la clave del administrador: ni Google ni los demás usuarios pueden leerlos.
 
 - La clave se enseña al activarla y se puede volver a ver en ese ordenador. Hay que apuntarla: sin ella, la copia no se puede abrir desde otro equipo ni recuperar.
 - En «Administración» se descargan y se borran las copias. Quitar una carpeta de un ordenador no borra su copia.
 - Los históricos añadidos antes de la 2.1.0.0 hay que volver a añadirlos para que se suban.
-- El plan gratuito de Firebase guarda 1 GB entre la formación y la copia. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite. Al llegar a 600 MB avisa al administrador.
+- El plan gratuito de Firebase guarda 1 GB entre la formación, los partes compartidos y la copia, y deja descargar unos 10 GB al mes. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite. Al llegar a 600 MB avisa al administrador.
 - En «Elegir qué borrar» el administrador marca los archivos de formación y las copias que quiere quitar de Firebase. Los test, las notas y lo que haya en cada ordenador se conservan.
 
 Los partes llevan datos personales y de salud. Antes de activar la copia hace falta el visto bueno de la agrupación o del ayuntamiento.
@@ -208,6 +226,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `Cuenta.swift` | Inicio de sesión y PIN (Mac) |
 | `Caja.swift` | Cifrado de lo guardado y pantallas de entrada (Mac) |
 | `Nube.swift` | Permisos, formación y copia cifrada en Firebase (Mac) |
+| `Comun.swift` | Partes e histórico compartidos y usuarios nuevos (Mac) |
 | `Formacion.swift` | Pantallas de formación y administración (Mac) |
 | `Apuntes.swift` | Lectura de los apuntes en Word (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
@@ -218,7 +237,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Las de Firebase, en `Nube.swift` y en `windows/nube.js`. Las de los apuntes en Word, en `Apuntes.swift` y en `windows/apuntes.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Las de Firebase, en `Nube.swift` y en `windows/nube.js`. Las de lo compartido, en `Comun.swift` y en `windows/comun.js`. Las de los apuntes en Word, en `Apuntes.swift` y en `windows/apuntes.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -241,7 +260,7 @@ npx electron .
 
 ### Cuentas
 
-En la consola de Firebase, en Authentication, se crean y se desactivan los usuarios. Hay que tener desmarcada la opción que permite crear cuentas desde fuera. En Realtime Database se pegan las reglas de `recursos/reglas-firebase.json`, cambiando antes todas las veces que pone `CORREO-DEL-ADMINISTRADOR` por el correo de la cuenta que administra, en minúsculas. Las reglas deciden a qué llega cada usuario; hay que ponerlas antes de instalar una versión que las cambie. La clave de `recursos/cuentas.json` identifica el proyecto y no es secreta.
+Los usuarios se crean desde la aplicación y se desactivan en la consola de Firebase, en Authentication. Para poder crearlos hay que marcar «Habilitar la creación» en Authentication, Configuración, Acciones del usuario, después de poner las reglas: son ellas las que dejan sin acceso a las cuentas creadas por fuera. En Realtime Database se pegan las reglas de `recursos/reglas-firebase.json`, cambiando antes todas las veces que pone `CORREO-DEL-ADMINISTRADOR` por el correo de la cuenta que administra, en minúsculas. Las reglas deciden a qué llega cada usuario; hay que ponerlas antes de instalar una versión que las cambie. La clave de `recursos/cuentas.json` identifica el proyecto y no es secreta.
 
 ### Publicar una versión
 
@@ -253,7 +272,7 @@ Hacen falta permiso en este repositorio y la clave privada de publicación, que 
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase llegan el correo, la contraseña, la sesión, una huella del PIN, los permisos, el material de formación y las respuestas de los test. Los partes y el histórico solo llegan si el administrador activa la copia, y van cifrados. Las memorias no se suben nunca. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase llegan el correo, la contraseña, la sesión, una huella del PIN, los permisos, el material de formación y las respuestas de los test. Los partes y el histórico solo llegan si el administrador los comparte o activa la copia, y van cifrados. Las memorias no se suben nunca. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
 No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
 // Carpetas guardadas dentro de la aplicación y desinstalación. En Windows, lo mismo está en windows/main.js.
-struct Ficha: Codable, Identifiable, Equatable { var id: String, nombre: String, anio: Int, nPDF: Int, fecha: Date, origen: String, archivos: [String]? = nil }
+struct Ficha: Codable, Identifiable, Equatable { var id: String, nombre: String, anio: Int, nPDF: Int, fecha: Date, origen: String, archivos: [String]? = nil
+    var nube: String? = nil, v: String? = nil, propia: Bool? = nil, shas: [String]? = nil }      // si es la de un año compartido: cuál, qué versión y si es del propio administrador (Comun.swift)
 let PORTADAS: Set = ["portada.jpg", "portada.jpeg", "portada.png"]
 struct Lectura: Codable { var version: String, analisis: Analisis }
 

@@ -96,7 +96,7 @@ struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno; @O
             if C.paso == .abierta, !F.subiendo.isEmpty { Text(F.subiendo).foregroundColor(GRIS).lineLimit(1).help(F.subiendo).padding(.leading, 14) }
             Spacer(minLength: 0)
             if C.paso == .abierta, let n = F.lleno { Text("\(n/1_000_000) MB de 1 GB").help("Espacio usado en Firebase").fontWeight(.semibold).foregroundColor(Color(0xa34a00)).padding(.trailing, 6) }
-            if C.paso == .abierta, F.acc?.gestor == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
+            if C.paso == .abierta, F.acc?.gestor == true || F.acc?.altas == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
             if C.paso == .abierta { Button(F.recargando ? "Recargando…" : "Recargar") { Task { await F.recarga() } }.padding(.trailing, 6).disabled(F.recargando || C.ocupada).help("Comprueba otra vez tus permisos y lo que hay en Firebase") }
             if C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 6).disabled(C.ocupada) }
             Button("Ajustes") { verAjustes = true }.padding(.trailing, 6).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)

@@ -3,8 +3,8 @@ import CryptoKit
 
 // Lo que se guarda en Firebase (Realtime Database): permisos, centro de formación y copia cifrada de partes e histórico. En Windows, windows/nube.js: cambiar los dos a la vez.
 // Quién puede leer y escribir cada cosa lo deciden las reglas (recursos/reglas-firebase.json), no la aplicación. El reparto de los datos está explicado en nube.js.
-struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var notas: Bool? = nil, gestor: Bool? = nil, error: String? = nil, sinRed: Bool? = nil }
-struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool, notas: Bool, gestor = false, admin = false; var id: String { uid }; var algo: Bool { partes || formacion || cursos || notas || gestor } }
+struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var notas: Bool? = nil, altas: Bool? = nil, gestor: Bool? = nil, error: String? = nil, sinRed: Bool? = nil }
+struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool, notas: Bool, altas = false, gestor = false, admin = false; var id: String { uid }; var algo: Bool { partes || formacion || cursos || notas || altas || gestor } }
 struct Material: Identifiable, Equatable { var id: String, nombre: String, bytes: Int }
 struct Tema: Identifiable, Equatable { var id: String, mes: String, titulo: String, creado: Double, preguntas: Int, hecho: Bool, archivos: [Material] }
 struct Pregunta: Codable, Equatable { var p: String, r: [String] }
@@ -16,7 +16,7 @@ struct Grupo: Identifiable { var tema: Tema, preguntas: [Pregunta], soluciones: 
 enum Sobra: Hashable { case archivo(String, String), copia(String, String) }
 struct Manifiesto: Codable { struct A: Codable { var ruta: String, sha: String, bytes: Int }; var tipo: String, nombre: String, anio: Int?, fecha: String, archivos: [A] }
 struct Copia: Identifiable { var uid: String, idc: String, correo: String, m: Manifiesto?; var id: String { uid + "/" + idc }; var bytes: Int { m?.archivos.reduce(0) { $0 + $1.bytes } ?? 0 } }
-struct EstadoCopia { var activa = false, clave = false, formacion = 0, partes = 0 }
+struct EstadoCopia { var activa = false, clave = false, formacion = 0, partes = 0, comun = 0; var total: Int { formacion + partes + comun } }
 
 /// Cifrado de la copia: X25519 y AES-GCM, igual que en Windows. El código que se apunta es la propia clave con dos bytes de comprobación
 enum Sello {
@@ -38,32 +38,32 @@ func limpiaNombre(_ n: String) -> String { var b = n.replacingOccurrences(of: "\
 
 final class Nube: @unchecked Sendable {
     struct Malo: LocalizedError { var texto: String; var negado = false; var red = false; var errorDescription: String? { texto } }
-    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, AVISO = 600_000_000, SIN = "No tienes permiso para hacer esto.", REGLAS = "Firebase no lo acepta. El administrador tiene que poner antes las reglas de la 2.1.0.2.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
+    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, AVISO = 600_000_000, SIN = "No tienes permiso para hacer esto.", REGLAS = "Firebase no lo acepta. El administrador tiene que poner antes las reglas de la 2.1.0.3.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
     static let EXTENSIONES = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "odp", "ods", "txt", "jpg", "jpeg", "png"], TEMPORAL = FileManager.default.temporaryDirectory.appendingPathComponent("memoria-formacion")
-    private let cuenta: Cuenta, cerrojo = NSLock(); private var marcha = false, yo = Acceso()
+    let cuenta: Cuenta; private let cerrojo = NSLock(); private var marcha = false, yo = Acceso()
     init(_ c: Cuenta) { cuenta = c }
     private func conCerrojo<T>(_ f: () -> T) -> T { cerrojo.lock(); defer { cerrojo.unlock() }; return f() }
     var mio: Acceso { conCerrojo { yo } }
-    private func uid() throws -> String { guard Caja.abierta, let u = Caja.uid else { throw Malo(texto: "La aplicación está bloqueada.") }; return u }
+    func uid() throws -> String { guard Caja.abierta, let u = Caja.uid else { throw Malo(texto: "La aplicación está bloqueada.") }; return u }
     static func vale(_ i: String) -> Bool { Caja.uidBueno(i) }
     @discardableResult private func id(_ i: String) throws -> String { guard Self.vale(i) else { throw Malo(texto: "Identificador desconocido.") }; return i }
-    private static func nuevoId() -> String { SymmetricKey(size: .bits256).withUnsafeBytes { $0.prefix(9).map { String(format: "%02x", $0) }.joined() } }
+    static func nuevoId() -> String { SymmetricKey(size: .bits256).withUnsafeBytes { $0.prefix(9).map { String(format: "%02x", $0) }.joined() } }
     static let HORA: [String: Any] = [".sv": "timestamp"]
 
-    @discardableResult private func llama(_ metodo: String, _ ruta: String, _ x: Any? = nil, _ plazo: Double = 20) async throws -> Any? {
+    @discardableResult func llama(_ metodo: String, _ ruta: String, _ x: Any? = nil, _ plazo: Double = 20) async throws -> Any? {
         let t = try await cuenta.permiso(), ok = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._")); guard let u = URL(string: "\(cuenta.datos)/\(ruta).json?auth=\(t.addingPercentEncoding(withAllowedCharacters: ok) ?? "")") else { throw Malo(texto: "Dirección desconocida.") }
         var q = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: plazo); q.httpMethod = metodo; if let x { q.httpBody = try JSONSerialization.data(withJSONObject: x, options: .fragmentsAllowed); q.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let z = URLSession(configuration: .ephemeral); defer { z.finishTasksAndInvalidate() }; guard let (d, r) = try? await z.data(for: q), let n = (r as? HTTPURLResponse)?.statusCode else { throw Malo(texto: Self.RED, red: true) }
         if n == 401 || n == 403 { throw Malo(texto: Self.SIN, negado: true) }; if n != 200 { throw Malo(texto: n == 400 ? "Firebase no ha aceptado los datos." : "Firebase ha respondido con un error (\(n)). Vuelve a probar en un rato.", red: n >= 500) }
         guard let j = try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed) else { throw Malo(texto: Self.RED, red: true) }; return j is NSNull ? nil : j }
     typealias D = [String: Any]
-    private func lee(_ r: String) async throws -> Any? { try await llama("GET", r) }
-    private func mapa(_ r: String) async throws -> D { try await lee(r) as? D ?? [:] }
+    func lee(_ r: String) async throws -> Any? { try await llama("GET", r) }
+    func mapa(_ r: String) async throws -> D { try await lee(r) as? D ?? [:] }
     /// Lo mismo, pero sin error si no hay permiso
-    private func si(_ r: String) async throws -> (Bool, Any?) { do { return (true, try await lee(r)) } catch let e as Malo where e.negado { return (false, nil) } }
-    private func junto(_ x: D) async throws { try await llama("PATCH", "", x) }
-    private func n(_ x: Any?) -> Double? { (x as? NSNumber)?.doubleValue }
-    private func trozos(_ b: Data) -> [String] { stride(from: 0, to: b.count, by: Self.TROZO).map { b.subdata(in: $0..<min($0 + Self.TROZO, b.count)).base64EncodedString() } }
+    func si(_ r: String) async throws -> (Bool, Any?) { do { return (true, try await lee(r)) } catch let e as Malo where e.negado { return (false, nil) } }
+    func junto(_ x: D) async throws { try await llama("PATCH", "", x) }
+    func n(_ x: Any?) -> Double? { (x as? NSNumber)?.doubleValue }
+    func trozos(_ b: Data) -> [String] { stride(from: 0, to: b.count, by: Self.TROZO).map { b.subdata(in: $0..<min($0 + Self.TROZO, b.count)).base64EncodedString() } }
     private static func json<T: Encodable>(_ x: T) -> String { (try? JSONEncoder().encode(x)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
     private static func de<T: Decodable>(_ s: Any?, _ t: T.Type) -> T? { (s as? String).flatMap { try? JSONDecoder().decode(t, from: Data($0.utf8)) } }
 
@@ -71,19 +71,19 @@ final class Nube: @unchecked Sendable {
     func acceso() async -> Acceso { let u = Caja.uid ?? ""
         do { _ = try uid(); let (propio, x) = try await si("accesos/\(u)"); guard propio else { throw Malo(texto: "El administrador todavía no ha puesto en Firebase las reglas de esta versión.") }; let (admin, a) = try await si("admin"), y = x as? D ?? [:]
             let ficha: D = ["correo": Caja.correo.lowercased(), "visto": Self.HORA]; do { try await llama("PUT", "personas/\(u)", admin ? ficha.merging(["admin": true]) { a, _ in a } : ficha) } catch let e as Malo where !e.red { if admin { do { try await llama("PUT", "personas/\(u)", ficha) } catch let e as Malo where !e.red {} } }
-            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true || y["notas"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil, notas: admin || y["notas"] as? Bool == true, gestor: admin || y["gestor"] as? Bool == true)
-            conCerrojo { yo = r }; if Caja.uid == u { try Caja.escribe("acceso", JSONEncoder().encode(r)) }; return r
+            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true || y["notas"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil, notas: admin || y["notas"] as? Bool == true, altas: admin || y["altas"] as? Bool == true, gestor: admin || y["gestor"] as? Bool == true)
+            conCerrojo { yo = r }; if Caja.uid == u { try Caja.escribe("acceso", JSONEncoder().encode(r)); if !r.partes { olvida() } }; return r
         } catch { if (error as? Malo)?.red == true || (error as? Cuenta.Malo)?.red == true, var g = (try? Caja.lee("acceso")).flatMap({ $0 }).flatMap({ try? JSONDecoder().decode(Acceso.self, from: $0) }), g.uid == u { conCerrojo { yo = g }; g.sinRed = true; return g }
             return Acceso(uid: u, error: error.localizedDescription) } }
-    func gente() async throws -> [Persona] { let p = try await mapa("personas"), a = try await mapa("accesos"), u = try uid()
-        return Set(p.keys).union(a.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false, notas: y["notas"] as? Bool ?? false, gestor: y["gestor"] as? Bool ?? false, admin: x?["admin"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
-    func ponAcceso(_ p: Persona) async throws { var x = ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]; if p.notas { x["notas"] = true }; if p.gestor { x["gestor"] = true }
-        do { try await llama("PUT", "accesos/\(id(p.uid))", x) } catch let e as Malo where e.negado && (mio.admin ? p.notas || p.gestor : mio.gestor == true) { throw Malo(texto: mio.admin ? Self.REGLAS : "Los permisos de esa persona solo los cambia el administrador.") } }
+    func gente() async throws -> [Persona] { let p = try await mapa("personas"), a = try await mapa("accesos"), u = try uid(); var z: [String: String] = [:]; for case let x as D in (try await si("altas").1 as? D ?? [:]).values { if let i = x["uid"] as? String, Self.vale(i) { z[i] = x["correo"] as? String } }
+        return Set(p.keys).union(a.keys).union(z.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? z[i] ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false, notas: y["notas"] as? Bool ?? false, altas: y["altas"] as? Bool ?? false, gestor: y["gestor"] as? Bool ?? false, admin: x?["admin"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
+    func ponAcceso(_ p: Persona) async throws { var x = ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]; if p.notas { x["notas"] = true }; if p.altas { x["altas"] = true }; if p.gestor { x["gestor"] = true }
+        do { try await llama("PUT", "accesos/\(id(p.uid))", x) } catch let e as Malo where e.negado && (mio.admin ? p.notas || p.altas || p.gestor : mio.gestor == true) { throw Malo(texto: mio.admin ? Self.REGLAS : "Los permisos de esa persona solo los cambia el administrador.") } }
 
     // MARK: formación
-    func ocupado() async throws -> (formacion: Int, partes: Int) { let t = try await si("temas").1 as? D ?? [:], s = try await si("subidos").1 as? D ?? [:]
-        let f = t.values.reduce(0.0) { r, x in r + (((x as? D)?["archivos"] as? D)?.values.reduce(0.0) { $0 + (n(($1 as? D)?["bytes"]) ?? 0) } ?? 0) }, p = s.values.reduce(0.0) { $0 + (n(($1 as? D)?["bytes"]) ?? 0) }; return (Int((f*1.34).rounded()), Int((p*1.34).rounded())) }
-    private func cabe(_ b: Int) async throws { let o = try await ocupado(); if Double(o.formacion + o.partes) + Double(b)*1.34 > Double(Self.CUPO)*0.95 { throw Malo(texto: "No queda sitio en Firebase para este archivo. El plan gratuito llega a 1 GB.") } }
+    func ocupado() async throws -> (formacion: Int, partes: Int, comun: Int) { let t = try await si("temas").1 as? D ?? [:], s = try await si("subidos").1 as? D ?? [:], c = try await si("comun/subidos").1 as? D ?? [:]
+        let f = t.values.reduce(0.0) { r, x in r + (((x as? D)?["archivos"] as? D)?.values.reduce(0.0) { $0 + (n(($1 as? D)?["bytes"]) ?? 0) } ?? 0) }, suma = { (l: D) in l.values.reduce(0.0) { $0 + (self.n(($1 as? D)?["bytes"]) ?? 0) } }; return (Int((f*1.34).rounded()), Int((suma(s)*1.34).rounded()), Int((suma(c)*1.34).rounded())) }
+    func cabe(_ b: Int) async throws { let o = try await ocupado(); if Double(o.formacion + o.partes + o.comun) + Double(b)*1.34 > Double(Self.CUPO)*0.95 { throw Malo(texto: "No queda sitio en Firebase para esto. El plan gratuito llega a 1 GB.") } }
     func temas() async throws -> [Tema] { let u = try uid(), t = try await mapa("temas"), m = try await mapa("resultados/\(u)")
         return t.compactMap { i, v in guard Self.vale(i), let x = v as? D, let mes = x["mes"] as? String, mes.hay(#"^20\d\d-(0[1-9]|1[0-2])$"#), let ti = x["titulo"] as? String else { return nil }
             let a = (x["archivos"] as? D ?? [:]).compactMap { k, y -> Material? in guard Self.vale(k), let y = y as? D, let nom = y["nombre"] as? String else { return nil }; return Material(id: k, nombre: limpiaNombre(nom), bytes: Int(n(y["bytes"]) ?? 0)) }.sorted { $0.nombre.localizedStandardCompare($1.nombre) == .orderedAscending }
@@ -132,7 +132,7 @@ final class Nube: @unchecked Sendable {
     private func exige() throws -> Sello.Privada { guard let k = privada() else { throw Malo(texto: "Escribe antes la clave de la copia.") }; return k }
     private func publica() async throws -> Sello.Publica? { (try await lee("admin/publica") as? String).flatMap { Data(base64Encoded: $0) }.flatMap { try? Sello.Publica(rawRepresentation: $0) } }
     private func guarda(_ k: Sello.Privada) throws { try Caja.escribe("copia", JSONEncoder().encode(Clave(privada: k.rawRepresentation))) }
-    func copia() async throws -> EstadoCopia { let p = try await publica(), o = try await ocupado(); return EstadoCopia(activa: p != nil, clave: p != nil && privada()?.publicKey.rawRepresentation == p?.rawRepresentation, formacion: o.formacion, partes: o.partes) }
+    func copia() async throws -> EstadoCopia { let p = try await publica(), o = try await ocupado(); return EstadoCopia(activa: p != nil, clave: p != nil && privada()?.publicKey.rawRepresentation == p?.rawRepresentation, formacion: o.formacion, partes: o.partes, comun: o.comun) }
     func activaCopia() async throws -> String { if try await publica() != nil { throw Malo(texto: "La copia ya está activada.") }; let k = Sello.Privada(); try guarda(k); try await llama("PUT", "admin/publica", k.publicKey.rawRepresentation.base64EncodedString()); return Sello.codigo(k) }
     func verClave() throws -> String { Sello.codigo(try exige()) }
     func meteClave(_ c: String) async throws { let p = try await publica(); guard let k = Sello.lee(c), let p, k.publicKey.rawRepresentation == p.rawRepresentation else { throw Malo(texto: "Esa no es la clave de la copia.") }; try guarda(k) }
@@ -147,7 +147,7 @@ final class Nube: @unchecked Sendable {
     @discardableResult func sincroniza(_ avance: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws -> Bool { guard mio.partes else { return false }; guard conCerrojo({ let v = marcha; marcha = true; return !v }) else { return true }; defer { conCerrojo { marcha = false } }
         let u = try uid(); func mismo() throws { if Caja.uid != u || !Caja.abierta { throw Corte() } }
         do { guard let p = try await publica() else { return false }; let c = p.rawRepresentation.base64EncodedString(); var g = (try Caja.lee("subidas")).flatMap { try? JSONDecoder().decode(Subidas.self, from: $0) } ?? Subidas(clave: c); if g.clave != c { g = Subidas(clave: c) }
-            let falta = Almacen.lista().filter { g.carpetas[$0.id] == nil }, x = try Caja.lee("excel"), hx = x.map(sha256), total = falta.reduce(0) { $0 + ($1.archivos?.count ?? 0) } + (hx != nil && hx != g.historico ? 1 : 0); if total == 0 { return false }
+            let falta = Almacen.lista().filter { g.carpetas[$0.id] == nil && ($0.nube == nil || $0.propia == true) }, x = try Caja.lee("excel"), hx = x.map(sha256), total = falta.reduce(0) { $0 + ($1.archivos?.count ?? 0) } + (hx != nil && hx != g.historico ? 1 : 0); if total == 0 { return false }
             var hay = Set(try await mapa("subidos").keys), k = 0; let iso = ISO8601DateFormatter()
             func manda(_ m: Manifiesto, _ i: String) async throws { try mismo(); try await llama("PUT", "carpetas/\(u)/\(i)", Sello.sella(JSONEncoder().encode(m), p, "carpeta \(u)/\(i)").base64EncodedString(), 180); try mismo() }
             for f in falta { var l: [Manifiesto.A] = []; for (j, r) in (f.archivos ?? []).enumerated() { try mismo(); guard let b = try Caja.lee(Almacen.ruta(f, "\(j)")) else { throw Alterado() }; l.append(.init(ruta: r, sha: try await sube(b, p, &hay), bytes: b.count)); k += 1; avance(k, total) }

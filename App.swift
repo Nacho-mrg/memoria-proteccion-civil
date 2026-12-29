@@ -25,6 +25,11 @@ final class Modelo: ObservableObject {
     @Published var revisados: Set<String> = []
     @Published var guardadas: [Ficha] = []
     @Published var alteradas = 0
+    @Published var nube: [Comun] = []       // lo que comparte el administrador
+    @Published var bajando = false
+    private var deNube: Ficha?       // lo que se ve es una carpeta bajada: no hay original en este equipo
+    /// Las que no salen ya en la lista de la nube
+    var locales: [Ficha] { guardadas.filter { f in !nube.contains { $0.id == f.nube && ($0.v == f.v || f.propia != true) } } }
     @Published var hist: Historico?
     @Published var histAlterado = false
     private var portada: () -> Data? = { nil }
@@ -33,7 +38,14 @@ final class Modelo: ObservableObject {
     var cambiado: Bool { word != nil && usado != man }
     private var usado = Manual()
     private var de: String?      // de qué cuenta es lo que se ve
-    @MainActor func entra() { if de != Cerrojo.uno.uid { A = nil; leida = nil; man = Manual(); usado = Manual(); carpeta = nil; destino = nil; portada = { nil }; word = nil; pdf = nil; excel = nil; informe = nil; revisados = []; error = "" }; de = Cerrojo.uno.uid; recargar() }
+    @MainActor func entra() { if de != Cerrojo.uno.uid { A = nil; leida = nil; man = Manual(); usado = Manual(); carpeta = nil; destino = nil; portada = { nil }; word = nil; pdf = nil; excel = nil; informe = nil; revisados = []; error = ""; nube = [] }; de = Cerrojo.uno.uid; Centro.uno.alCambiar = { [weak self] in await self?.miraNube() }; recargar() }
+    /// Lo compartido: la lista, y el histórico, que se añade solo cada vez que cambia
+    @MainActor func miraNube() async { let u = Cerrojo.uno.uid, F = Centro.uno; func sigue() -> Bool { Cerrojo.uno.paso == .abierta && Cerrojo.uno.uid == u }; guard F.acc?.partes == true else { nube = []; return recargar() }
+        let l = (try? await F.nube.comunes()) ?? []; guard sigue() else { return }; nube = l.filter { !$0.danada }; recargar(); guard nube.contains(where: { $0.esHist && $0.aqui == nil }), !histAlterado, !ocupado, let x = try? await F.nube.historicoComun(), sigue(), !ocupado else { return }
+        do { hist = try Historico.meterNube(x); recombinar() } catch { self.error = "No se ha podido usar el histórico de la nube. \(error.localizedDescription)" } }
+    @MainActor func abrir(_ x: Comun) { guard !ocupado else { return }; let u = Cerrojo.uno.uid; error = ""; avance = 0; ocupado = true; bajando = true; ocupa(true)
+        Task { let r: Result<Ficha, Error>; do { r = .success(try await Centro.uno.nube.traeComun(x.id) { n, t in DispatchQueue.main.async { if self.bajando { self.avance = Double(n)/Double(max(1, t)) } } }) } catch { r = .failure(error) }; ocupado = false; bajando = false; ocupa(false); guard Cerrojo.uno.paso == .abierta, Cerrojo.uno.uid == u else { return }
+            recargar(); switch r { case .success(let f): if let i = nube.firstIndex(where: { $0.id == x.id }) { nube[i].aqui = f.id; nube[i].v = f.v ?? "" }; abrir(f); case .failure(let e): error = e.localizedDescription } } }
     func recargar() { guardadas = Almacen.lista(); alteradas = Almacen.alteradas().count; do { hist = try Historico.cargar(); histAlterado = false } catch { hist = nil; histAlterado = true } }
     @MainActor private func ocupa(_ si: Bool) { Cerrojo.uno.ocupada = si }
     @MainActor func abrir(_ u: URL) {
@@ -48,8 +60,8 @@ final class Modelo: ObservableObject {
     /// Abre una carpeta guardada. Si la leyó esta misma versión, no hace falta volver a leer los partes.
     @MainActor func abrir(_ f: Ficha) {
         guard !ocupado else { return }
-        let d = URL(fileURLWithPath: f.origen).deletingLastPathComponent(), hay = FileManager.default.fileExists(atPath: d.path)
-        leer(URL(fileURLWithPath: f.origen), { p in try Almacen.comprueba(f); if let l = Almacen.lectura(f) { return (l, true) }; return (analizar(Almacen.fuentes(f), progreso: p), false) }, portada: { Almacen.portada(f) }, destino: hay ? d : nil) { Almacen.guardaLectura(f, $0) }
+        let suya = f.origen.hasPrefix("nube:"), d = URL(fileURLWithPath: f.origen).deletingLastPathComponent(), hay = !suya && FileManager.default.fileExists(atPath: d.path)
+        leer(URL(fileURLWithPath: f.origen), { p in try Almacen.comprueba(f); if let l = Almacen.lectura(f) { return (l, true) }; return (analizar(Almacen.fuentes(f), progreso: p), false) }, portada: { Almacen.portada(f) }, destino: hay ? d : nil) { Almacen.guardaLectura(f, $0) }; if suya { deNube = f }
     }
     @MainActor func meterHistorico(_ u: URL) {
         do { hist = try Historico.meter(u); histAlterado = false; error = ""; recombinar(); Centro.uno.copia() } catch { self.error = "No se ha añadido el histórico. " + error.localizedDescription } }
@@ -60,7 +72,7 @@ final class Modelo: ObservableObject {
     func contarVacios(_ si: Bool) { man.sinGente = si ? nil : true; recombinar() }
     func revisa(_ l: [Aviso], _ si: Bool) { guard let a = A?.anio else { return }; for x in l { if si { revisados.insert(clave(x)) } else { revisados.remove(clave(x)) } }
         do { try Caja.escribe("revisados_\(a)", JSONEncoder().encode(revisados.sorted())) } catch { self.error = "No se ha podido apuntar lo revisado: \(error.localizedDescription)" } }
-    func abrirParte(_ rel: String) { guard let c = carpeta else { return }; let u = c.appendingPathComponent(rel)
+    func abrirParte(_ rel: String) { if let f = deNube { do { error = ""; NSWorkspace.shared.open(try Nube.parteLocal(f, rel)) } catch { self.error = error.localizedDescription }; return }; guard let c = carpeta else { return }; let u = c.appendingPathComponent(rel)
         if FileManager.default.fileExists(atPath: u.path) { error = ""; NSWorkspace.shared.open(u) } else { error = "Ese parte ya no está en la carpeta original (\(c.path))." } }
     /// Memoria de un año solo con el histórico, sin carpeta de partes
     func abrir(anio: Int) { guard !ocupado else { return }; var a = Analisis(); a.anio = anio; carpeta = nil; portada = { nil }; destino = nil; error = ""; word = nil; pdf = nil; excel = nil; poner(a) }
@@ -69,7 +81,7 @@ final class Modelo: ObservableObject {
     func quitar(_ f: Ficha) { Almacen.quita(f); error = ""; recargar() }
     /// lee devuelve lo leído y si ya estaba guardado
     @MainActor private func leer(_ u: URL, _ lee: @escaping (@escaping (Double) -> Void) throws -> (Analisis, Bool), portada p: @escaping () -> Data?, destino d: URL?, despues: @escaping (Analisis) -> Void) {
-        carpeta = u; portada = p; destino = d; error = ""; word = nil; pdf = nil; excel = nil; A = nil
+        carpeta = u; deNube = nil; portada = p; destino = d; error = ""; word = nil; pdf = nil; excel = nil; A = nil
         ocupado = true; avance = 0; ocupa(true)
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Result { try lee { p in DispatchQueue.main.async { self.avance = p } } }
@@ -174,12 +186,13 @@ struct Vista: View {
     @ViewBuilder var botonFormacion: some View { if F.acc?.formacion == true { Button("Centro de formación") { F.abreFormacion() }.buttonStyle(Boton()).font(.system(size: 15*ESC)).padding(16) } }
     /// Quien no tiene permiso de partes: solo formación, o nada
     var sinPartes: some View { VStack(spacing: 14) { Logo(alto: 270)
-        if let a = F.acc { if !a.formacion || a.error != nil { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Administración», abajo." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
+        if let a = F.acc { if !a.formacion || a.error != nil { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Administración», abajo." : a.altas == true ? "Puedes crear usuarios en «Administración», abajo." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
     }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .topTrailing) { botonFormacion }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity) }
+    /// Si no cabe todo, se desplaza
     var inicio: some View {
-        VStack(spacing: 12) {
+        GeometryReader { g in ScrollView { VStack(spacing: 12) {
             Logo(alto: M.ocupado ? 290 : hayLista && M.hist != nil ? 104 : hayLista ? 160 : M.hist != nil ? 200 : 270).padding(.bottom, hayLista || M.hist != nil ? 2 : 14)
-            Text(M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28*ESC, weight: .semibold)).foregroundColor(AZUL)
+            Text(M.bajando ? "Descargando los partes…" : M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28*ESC, weight: .semibold)).foregroundColor(AZUL)
             if M.ocupado {
                 HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*ESC*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320*ESC, height: 6*ESC); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44*ESC, alignment: .leading) }.padding(.top, 6)
             } else {
@@ -189,23 +202,36 @@ struct Vista: View {
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 620*ESC).fixedSize(horizontal: false, vertical: true) }
             if M.alteradas > 0 && !M.ocupado { alterado(M.alteradas == 1 ? "Una carpeta guardada se ha modificado desde fuera de la aplicación y no se usa." : "\(M.alteradas) carpetas guardadas se han modificado desde fuera de la aplicación y no se usan.", M.quitarAlteradas) }
             if M.histAlterado && !M.ocupado { alterado("El histórico se ha modificado desde fuera de la aplicación y no se usa. Quítalo y vuelve a añadir el Excel.", M.quitarHistorico) }
-            if hayLista { lista }
+            if !partesNube.isEmpty && !M.ocupado { enNube }
+            if !M.locales.isEmpty && !M.ocupado { lista }
             if let h = M.hist, !M.ocupado { historico(h) }
-        }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.padding(20).frame(maxWidth: .infinity, minHeight: g.size.height) } }.padding(2)
         .overlay(alignment: .topTrailing) { botonFormacion }.overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.frame(maxWidth: 620*ESC).fixedSize(horizontal: false, vertical: true) }
-    var hayLista: Bool { !M.guardadas.isEmpty && !M.ocupado }
+    var hayLista: Bool { !(M.locales.isEmpty && partesNube.isEmpty) && !M.ocupado }
+    var partesNube: [Comun] { M.nube.filter { !$0.esHist } }
+    var enNube: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("En la nube").font(.system(size: 16*ESC, weight: .semibold))
+            Text("Los partes que comparte el administrador. Se descargan al abrirlos y quedan cifrados en este equipo.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) { ForEach(partesNube) { x in
+                if x.id != partesNube.first?.id { LINEA.frame(height: 1) }
+                HStack(spacing: 10) {
+                    Button { M.abrir(x) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(x.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Partes de \(String(x.anio ?? 0)), \(plural(x.n, "archivo", "archivos")). Último cambio, \(x.dia). \(x.aqui != nil ? "Ya está en este equipo." : M.guardadas.contains { $0.nube == x.id } ? "Hay cambios por descargar." : "Sin descargar.")").font(.system(size: 12*ESC)).foregroundColor(GRIS).lineLimit(1) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
+                    Button("Abrir") { M.abrir(x) }.buttonStyle(Boton())
+                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } }.overlay(PANEL)
+        }.frame(maxWidth: 620*ESC).padding(.top, 14) }
     var lista: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Carpetas guardadas").font(.system(size: 16*ESC, weight: .semibold))
             Text("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            ScrollView { VStack(spacing: 0) { ForEach(M.guardadas) { f in
-                if f.id != M.guardadas.first?.id { LINEA.frame(height: 1) }
+            ScrollView { VStack(spacing: 0) { ForEach(M.locales) { f in
+                if f.id != M.locales.first?.id { LINEA.frame(height: 1) }
                 HStack(spacing: 10) {
                     Button { M.abrir(f) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(f.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12*ESC)).foregroundColor(GRIS) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain).help(f.origen)
                     Button("Abrir") { M.abrir(f) }.buttonStyle(Boton()); Button("Quitar") { quitar = f }.buttonStyle(Boton())
-                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } } }.frame(maxHeight: min(CGFloat(M.guardadas.count) * 49, M.hist == nil ? 196 : 147)*ESC).overlay(PANEL)
+                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } } }.frame(maxHeight: min(CGFloat(M.locales.count) * 49, M.hist == nil ? 196 : 147)*ESC).overlay(PANEL)
         }.frame(maxWidth: 620*ESC).padding(.top, 14)
         .alert("¿Quitar «\(quitar?.nombre ?? "")» de la aplicación?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { f in Button("Quitar", role: .destructive) { M.quitar(f) }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Se borra la copia guardada aquí. La carpeta original no se toca.") }
     }
