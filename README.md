@@ -64,6 +64,20 @@ Cuando tengas un Excel más reciente, pulsa «Actualizar…». Sustituye lo guar
 
 Las cifras escritas en «Corregir datos» mandan sobre todo lo demás. Las diferencias entre partes e histórico, las horas imposibles y los posibles duplicados salen en la hoja «A revisar».
 
+### Contraseña y archivos protegidos
+
+En «Ajustes», pulsa «Poner contraseña…». La aplicación la pedirá al abrirse, y con «Bloquear» puedes cerrarla sin salir. Todo se queda en tu ordenador: no hay cuentas ni internet de por medio.
+
+Apunta la contraseña en un sitio seguro. **Si se olvida, no se puede recuperar**: hay que borrar lo guardado y volver a meter las carpetas y el histórico.
+
+Los partes, el histórico y las cifras corregidas a mano se guardan cifrados, tengas contraseña o no. Si alguien cambia, intercambia o borra desde fuera uno de esos archivos, la aplicación lo avisa y no lo usa.
+
+Lo que no protege:
+
+- **Sin contraseña**, la clave está guardada en el mismo ordenador. Se detectan los cambios hechos a mano, pero no se frena a alguien con conocimientos.
+- **Los archivos de fuera**: tus carpetas originales, tu Excel y los Word y Excel que genera la aplicación siguen siendo archivos normales.
+- **El borrado y las copias antiguas**: quien use tu cuenta del ordenador puede borrar lo guardado o reponer una copia anterior completa. Guarda siempre los originales.
+
 ### Qué partes lee
 
 - Partes de actividad de voluntarios.
@@ -110,13 +124,14 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `App.swift` | Ventana de la aplicación (Mac) |
 | `Almacen.swift` | Carpetas guardadas, ajustes y desinstalación (Mac) |
 | `Historico.swift` | Lectura del histórico en Excel y cruce con los partes (Mac) |
+| `Caja.swift` | Cifrado de lo guardado y contraseña (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -140,14 +155,14 @@ npx electron .
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.5 "Primer cambio" "Segundo cambio"
+./publicar.sh 1.2.6 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud, y la aplicación guarda una copia sin cifrar en la cuenta de usuario del ordenador. En un equipo compartido o que vayas a dejar de usar, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. En un equipo compartido, ponle contraseña. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
 No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 

@@ -1,42 +1,45 @@
 import SwiftUI
 
 // Carpetas guardadas dentro de la aplicación y desinstalación. En Windows, lo mismo está en windows/main.js.
-struct Ficha: Codable, Identifiable, Equatable { var id: String, nombre: String, anio: Int, nPDF: Int, fecha: Date, origen: String }
+struct Ficha: Codable, Identifiable, Equatable { var id: String, nombre: String, anio: Int, nPDF: Int, fecha: Date, origen: String, archivos: [String]? = nil }
+let PORTADAS: Set = ["portada.jpg", "portada.jpeg", "portada.png"]
 struct Lectura: Codable { var version: String, analisis: Analisis }
 
 enum Almacen {
-    static let raiz = GUARDADO.appendingPathComponent("carpetas")
-    static func dir(_ f: Ficha) -> URL { raiz.appendingPathComponent(f.id) }
-    static func partes(_ f: Ficha) -> URL { dir(f).appendingPathComponent("partes") }
-    static func lista() -> [Ficha] {
-        ((try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
-            .compactMap { d in (try? Data(contentsOf: d.appendingPathComponent("ficha.json"))).flatMap { try? JSONDecoder().decode(Ficha.self, from: $0) }.flatMap { $0.id == d.lastPathComponent ? $0 : nil } }
-            .sorted { $0.fecha > $1.fecha } }
-    /// Copia los PDF y la portada. Si esa misma carpeta ya estaba guardada, la sustituye.
-    static func guarda(_ u: URL, _ A: Analisis) throws {
-        let fm = FileManager.default, f = Ficha(id: UUID().uuidString, nombre: u.lastPathComponent, anio: A.anio, nPDF: A.nPDF, fecha: Date(), origen: u.path), tmp = raiz.appendingPathComponent(".nueva-" + f.id)
-        try fm.createDirectory(at: tmp.appendingPathComponent("partes"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    static func ruta(_ f: Ficha, _ n: String) -> String { "carpetas/\(f.id)/\(n)" }
+    private static func ids() -> [String] { Array(Set((Caja.url("carpetas").flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? []).filter { !$0.hasPrefix(".") } + (Caja.indice() ?? []).filter { $0.hasPrefix("carpetas/") }.map { String($0.split(separator: "/")[1]) })) }
+    private static func ficha(_ id: String) -> Ficha? { (try? Caja.lee("carpetas/\(id)/ficha")).flatMap { try? JSONDecoder().decode(Ficha.self, from: $0) }.flatMap { $0.id == id ? $0 : nil } }
+    static func lista() -> [Ficha] { ids().compactMap(ficha).sorted { $0.fecha > $1.fecha } }
+    /// Copias cuya ficha no se puede abrir: alguien las ha tocado desde fuera
+    static func alteradas() -> [String] { Caja.abierta ? ids().filter { ficha($0) == nil } : [] }
+    static func quitaAlteradas() { alteradas().forEach { Caja.borra("carpetas/\($0)") } }
+    /// Guarda cifrados los PDF y la portada. Si esa misma carpeta ya estaba guardada, la sustituye.
+    static func guarda(_ u: URL, _ A: Analisis) throws { try Caja.seguido {
+        let fm = FileManager.default; var f = Ficha(id: UUID().uuidString, nombre: u.lastPathComponent, anio: A.anio, nPDF: A.nPDF, fecha: Date(), origen: u.path), l: [String] = []
         do {
-            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: raiz.path)
             let e = fm.enumerator(atPath: u.path)
             while let r = e?.nextObject() as? String {
                 if r.split(separator: "/").contains(where: { $0.hasPrefix(".") }) { continue }
-                let n = r.lowercased(); guard n.hasSuffix(".pdf") || ["portada.jpg", "portada.jpeg", "portada.png"].contains(n) else { continue }
-                let o = u.appendingPathComponent(r).resolvingSymlinksInPath(), d = tmp.appendingPathComponent("partes").appendingPathComponent(r); var esDir: ObjCBool = false
+                let n = r.lowercased(); guard n.hasSuffix(".pdf") || PORTADAS.contains(n) else { continue }
+                let o = u.appendingPathComponent(r).resolvingSymlinksInPath(); var esDir: ObjCBool = false
                 guard fm.fileExists(atPath: o.path, isDirectory: &esDir), !esDir.boolValue else { continue }
-                try fm.createDirectory(at: d.deletingLastPathComponent(), withIntermediateDirectories: true); try fm.copyItem(at: o, to: d) }
-            try JSONEncoder().encode(f).write(to: tmp.appendingPathComponent("ficha.json"))
-            try JSONEncoder().encode(Lectura(version: VERSION, analisis: A)).write(to: tmp.appendingPathComponent("lectura.json"))
-            let viejas = lista().filter { $0.origen == f.origen }
-            try fm.moveItem(at: tmp, to: dir(f)); for v in viejas { quita(v) }
-        } catch { try? fm.removeItem(at: tmp); throw error } }
+                try autoreleasepool { try Caja.escribe(ruta(f, "\(l.count)"), Data(contentsOf: o)) }; l.append(r) }
+            f.archivos = l; let viejas = lista().filter { $0.origen == f.origen }
+            guardaLectura(f, A); try Caja.escribe(ruta(f, "ficha"), JSONEncoder().encode(f)); viejas.forEach(quita)
+        } catch { quita(f); throw error } } }
+    /// Abre y comprueba todos los archivos de la copia. Si falta alguno o se ha tocado, no se usa ninguno.
+    static func comprueba(_ f: Ficha) throws { let l = f.archivos ?? [], c = NSLock(); var mal = 0
+        DispatchQueue.concurrentPerform(iterations: l.count) { i in autoreleasepool { if (try? Caja.lee(ruta(f, "\(i)"))) == nil { c.lock(); mal += 1; c.unlock() } } }
+        if mal > 0 { throw Fallo("La copia de «\(f.nombre)» se ha modificado desde fuera de la aplicación (\(mal == 1 ? "1 archivo cambiado o borrado" : "\(mal) archivos cambiados o borrados")) y no se va a usar. Quítala y vuelve a meter la carpeta original.") } }
+    static func fuentes(_ f: Ficha) -> [Fuente] { (f.archivos ?? []).enumerated().filter { $0.element.lowercased().hasSuffix(".pdf") }.map { i, r in Fuente(rel: r) { try? Caja.lee(ruta(f, "\(i)")) } } }
+    static func portada(_ f: Ficha) -> Data? { (f.archivos ?? []).firstIndex { PORTADAS.contains($0.lowercased()) }.flatMap { try? Caja.lee(ruta(f, "\($0)")) } }
     /// Lo leído solo vale para la misma versión de la aplicación: si cambia, se vuelven a leer los partes
     static func lectura(_ f: Ficha) -> Analisis? {
-        guard let d = try? Data(contentsOf: dir(f).appendingPathComponent("lectura.json")), let l = try? JSONDecoder().decode(Lectura.self, from: d), l.version == VERSION else { return nil }; return l.analisis }
-    static func guardaLectura(_ f: Ficha, _ A: Analisis) { try? JSONEncoder().encode(Lectura(version: VERSION, analisis: A)).write(to: dir(f).appendingPathComponent("lectura.json")) }
-    static func quita(_ f: Ficha) { try? FileManager.default.removeItem(at: dir(f)) }
+        guard let d = try? Caja.lee(ruta(f, "lectura")), let l = try? JSONDecoder().decode(Lectura.self, from: d), l.version == VERSION else { return nil }; return l.analisis }
+    static func guardaLectura(_ f: Ficha, _ A: Analisis) { if let d = try? JSONEncoder().encode(Lectura(version: VERSION, analisis: A)) { try? Caja.escribe(ruta(f, "lectura"), d) } }
+    static func quita(_ f: Ficha) { Caja.borra("carpetas/\(f.id)") }
     static func ocupa() -> Int64 {
-        var t: Int64 = 0; if let e = FileManager.default.enumerator(at: raiz, includingPropertiesForKeys: [.fileSizeKey]) { for case let u as URL in e { t += Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }; return t }
+        var t: Int64 = 0; if let r = Caja.url("carpetas"), let e = FileManager.default.enumerator(at: r, includingPropertiesForKeys: [.fileSizeKey]) { for case let u as URL in e { t += Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }; return t }
 }
 
 /// Todo lo que la aplicación y macOS guardan sobre ella en este usuario
@@ -62,7 +65,7 @@ func desinstalar() throws {
         """, "sh", "\(ProcessInfo.processInfo.processIdentifier)", id, app.path] + rastros(id).map(\.path)
     p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try p.run(); exit(0) }
 
-struct Ajustes: View { var cerrar: () -> Void; @State var seguro = false; @State private var error = ""
+struct Ajustes: View { @ObservedObject var C = Cerrojo.uno; var cerrar: () -> Void; @State var seguro = false; @State private var clave = false; @State private var sinClave = false; @State private var error = ""
     var body: some View { let n = Almacen.lista().count
         VStack(alignment: .leading, spacing: 12) {
             Logo(alto: 64)
@@ -70,6 +73,9 @@ struct Ajustes: View { var cerrar: () -> Void; @State var seguro = false; @State
                 Text("Ajustes").font(.title2.bold())
                 Text("Carpetas guardadas").font(.headline)
                 Text(n == 0 ? "No hay ninguna carpeta guardada en la aplicación." : "\(plural(n, "carpeta ocupa", "carpetas ocupan")) \(ByteCountFormatter.string(fromByteCount: Almacen.ocupa(), countStyle: .file)). Puedes quitarlas de una en una desde la pantalla de inicio.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+                Text("Contraseña").font(.headline).padding(.top, 6)
+                Text(C.conClave ? "La aplicación pide la contraseña al abrirse. Sin ella no se pueden leer ni cambiar los partes y el histórico guardados." : "Lo guardado va cifrado y la aplicación detecta si se cambia desde fuera. Con una contraseña, además, nadie más puede abrirlo.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+                HStack { Button(C.conClave ? "Cambiar contraseña…" : "Poner contraseña…") { sinClave = false; clave = true }.buttonStyle(Boton()); if C.conClave { Button("Quitar contraseña…") { sinClave = true; clave = true }.buttonStyle(Boton()) } }.disabled(C.ocupada)
                 Text("Desinstalar").font(.headline).padding(.top, 6)
                 Text("Quita la aplicación de este Mac junto con todo lo que tiene guardado dentro.").foregroundColor(GRIS)
                 Button("Desinstalar la aplicación…") { seguro = true }.buttonStyle(Boton(rojo: true))
@@ -85,4 +91,5 @@ struct Ajustes: View { var cerrar: () -> Void; @State var seguro = false; @State
             HStack { Spacer()
                 if seguro { Button("Cancelar") { seguro = false; error = "" }.buttonStyle(Boton()).keyboardShortcut(.cancelAction); Button("Desinstalar y borrar todo") { do { try desinstalar() } catch let e { error = e.localizedDescription } }.buttonStyle(Boton(rojo: true)) }
                 else { Button("Cerrar", action: cerrar).buttonStyle(Boton(lleno: true)).keyboardShortcut(.cancelAction) } }
-        }.padding(20).frame(width: 520, height: 440).background(Color.white).foregroundColor(TINTA) } }
+        }.padding(20).frame(width: 520, height: 520).background(Color.white).foregroundColor(TINTA)
+        .sheet(isPresented: $clave) { [sinClave] in Contrasena(quitar: sinClave) { clave = false } } } }

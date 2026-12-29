@@ -122,19 +122,19 @@ func barras(_ d: [(String, Int)], _ titulo: String) -> Data {
 }
 
 let ORDEN = ["M","T","D","N","E"]
-func generarWord(_ A: Analisis, _ man: Manual, _ anio: Int, carpeta: URL?) -> Data {
+func generarWord(_ A: Analisis, _ man: Manual, _ anio: Int, portada: Data?) -> Data {
     var indice: [String: Int] = [:], doc = Doc()
-    for _ in 0..<2 { doc = componer(A, man, anio, carpeta, indice); indice = doc.marcas }     // 1ª pasada: páginas; 2ª: índice
+    for _ in 0..<2 { doc = componer(A, man, anio, portada, indice); indice = doc.marcas }     // 1ª pasada: páginas; 2ª: índice
     return empaquetar(doc, anio)
 }
-private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ carpeta: URL?, _ PG: [String: Int]) -> Doc {
+private func componer(_ A: Analisis, _ man: Manual, _ anio: Int, _ portada: Data?, _ PG: [String: Int]) -> Doc {
     let d = Doc(), F = (0...12).map { $0 == 0 ? MesDatos() : final(A, $0, man) }
     let vacios = (1...12).filter { F[$0].vacio }, hi = A.cruce != nil, los = hi ? "datos" : "partes"
     // portada
     d.body += "<w:p><w:pPr><w:spacing w:before=\"600\"/></w:pPr></w:p>"
     d.IMG(recurso("logo.png"), 9.5, "Escudo de Protección Civil Guadarrama")
     var foto = recurso("foto.png")
-    if let c = carpeta { for n in ["portada.jpg","portada.jpeg","portada.png","Portada.jpg","Portada.png"] { if let i = NSImage(contentsOf: c.appendingPathComponent(n)), let p = png(i) { foto = p; break } } }
+    if let i = portada.flatMap({ NSImage(data: $0) }), let p = png(i) { foto = p }
     d.IMG(foto, 10.2, "Foto de portada", antes: 200)
     d.P("Memoria Servicios", estilo: "Portada", ppr: "<w:spacing w:before=\"900\"/>"); d.P("Protección Civil \(anio)", estilo: "Portada")
     d.pag = 0

@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.2.5",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Contraseña local: se pone en «Ajustes», se pide al abrir la aplicación y permite bloquearla cuando quieras.",
+   "Los partes, el histórico y las cifras corregidas a mano se guardan cifrados. Lo que ya tenías guardado se protege solo la primera vez que se abre.",
+   "Si alguien cambia o borra desde fuera algo de lo guardado, la aplicación lo avisa y no lo usa."
+  ]
+ },
+ {
   "version": "1.2.4",
   "fecha": "2026-12-29",
   "cambios": [

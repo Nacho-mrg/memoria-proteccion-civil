@@ -30,10 +30,11 @@ struct Parte {
     }
 }
 
-func leerPDF(_ url: URL, raiz: URL) -> Parte? {
-    guard let d = PDFDocument(url: url), let pag = d.page(at: 0) else { return nil }
-    let nombre = url.deletingPathExtension().lastPathComponent
-    let rel = url.path.replacingOccurrences(of: raiz.path + "/", with: "")
+/// Un parte: su ruta dentro de la carpeta del año y cómo leerlo (de la carpeta original o de la copia cifrada)
+struct Fuente { var rel: String; var datos: () -> Data? }
+func leerPDF(_ f: Fuente) -> Parte? {
+    guard let c = f.datos(), let d = PDFDocument(data: c), let pag = d.page(at: 0) else { return nil }
+    let rel = f.rel, nombre = ((rel as NSString).lastPathComponent as NSString).deletingPathExtension
     var r = Parte(ruta: rel, nombre: nombre, carpeta: rel.split(separator: "/").dropLast().last.map(String.init) ?? "")
     for i in 0..<d.pageCount {
         guard let p = d.page(at: i) else { continue }
@@ -138,18 +139,22 @@ struct Analisis: Codable {
 }
 
 func analizar(_ raiz: URL, progreso: @escaping (Double) -> Void = { _ in }) -> Analisis {
-    var A = Analisis(), urls: [URL] = []
+    var urls: [URL] = []
     if let e = FileManager.default.enumerator(at: raiz, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
         for case let u as URL in e where u.pathExtension.lowercased() == "pdf" { urls.append(u) } }
-    urls.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    let base = raiz.resolvingSymlinksInPath()
+    return analizar(urls.map { $0.resolvingSymlinksInPath() }.map { u in Fuente(rel: u.path.replacingOccurrences(of: base.path + "/", with: "")) { try? Data(contentsOf: u) } }, progreso: progreso)
+}
+func analizar(_ fuentes: [Fuente], progreso: @escaping (Double) -> Void = { _ in }) -> Analisis {
+    var A = Analisis(); let urls = fuentes.sorted { $0.rel.localizedStandardCompare($1.rel) == .orderedAscending }
     A.nPDF = urls.count
     var partes: [Parte] = [], vistas: [String: String] = [:]
     // lectura en paralelo; el recuento se hace después, siempre en el mismo orden
     var leidos = [Parte?](repeating: nil, count: urls.count), hechos = 0
-    let cerrojo = NSLock(), base = raiz.resolvingSymlinksInPath(), hilos = min(6, max(2, ProcessInfo.processInfo.activeProcessorCount - 2))
+    let cerrojo = NSLock(), hilos = min(6, max(2, ProcessInfo.processInfo.activeProcessorCount - 2))
     DispatchQueue.concurrentPerform(iterations: hilos) { h in
         for i in stride(from: h, to: urls.count, by: hilos) {
-            let p = autoreleasepool { leerPDF(urls[i].resolvingSymlinksInPath(), raiz: base) }
+            let p = autoreleasepool { leerPDF(urls[i]) }
             cerrojo.lock(); leidos[i] = p; hechos += 1; let n = hechos; cerrojo.unlock(); progreso(Double(n)/Double(urls.count))
         } }
     for (i, u) in urls.enumerated() {
@@ -159,7 +164,7 @@ func analizar(_ raiz: URL, progreso: @escaping (Double) -> Void = { _ in }) -> A
                 else if p.campos.isEmpty && p.tipo != "revision" { A.avisos.append(Aviso(origen: p.ruta, texto: "El parte está en blanco: no se ha contado.")) }
                 else if let v = vistas[p.huella], !p.campos.isEmpty { A.avisos.append(Aviso(origen: p.ruta, texto: "Copia exacta de \(v): se cuenta una sola vez.")) }
                 else { vistas[p.huella] = p.ruta; partes.append(p) }
-            } else { A.avisos.append(Aviso(origen: u.lastPathComponent, texto: "No se ha podido abrir el PDF.")) }
+            } else { A.avisos.append(Aviso(origen: (u.rel as NSString).lastPathComponent, texto: "No se ha podido abrir el PDF.")) }
         }
     }
     var anios: [Int: Int] = [:]

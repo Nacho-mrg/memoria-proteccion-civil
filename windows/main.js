@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('elect
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { spawn } = require('child_process');
 const REC = path.join(__dirname, 'recursos');
 const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], sinManual: process.argv.includes('--sin-manual'), historico: opcion('--historico'), anio: opcion('--anio') } : null;
+const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio') } : null;
 let win, ocr;
 
 function pdfs(dir) {
@@ -15,21 +15,29 @@ function pdfs(dir) {
   return o;
 }
 const leerJSON = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
-const guardado = a => path.join(app.getPath('userData'), `datos_${a}.json`);
+// lo guardado va cifrado: caja.js. En las pruebas por consola no se abre.
+let _caja; const caja = () => _caja ??= require('./caja.js')(app.getPath('userData')), estadoCaja = () => ({ conClave: caja().conClave(), minimo: caja().MINIMO });
+ipcMain.handle('arrancar', () => { if (consola) return { paso: 'abierta', conClave: false }; try { return { paso: caja().arrancar(), ...estadoCaja() }; } catch (e) { return { paso: 'error', error: e.message }; } });
+ipcMain.handle('abreClave', (_, c) => caja().abrir(String(c))); ipcMain.handle('bloquear', () => caja().bloquear());
+ipcMain.handle('ponClave', (_, nueva, actual) => { const c = caja(); if (c.conClave() && !c.vale(String(actual))) return { error: 'La contraseña actual no es correcta.' }; if (nueva !== null && [...String(nueva)].length < c.MINIMO) return { error: `La contraseña nueva tiene que tener al menos ${c.MINIMO} caracteres.` };
+  try { c.ponerClave(nueva); return estadoCaja(); } catch (e) { return { error: `No se ha podido cambiar: ${e.message} Todo sigue como estaba.` }; } });
+ipcMain.handle('vaciar', () => { try { caja().vaciar(); return estadoCaja(); } catch (e) { return { error: e.message }; } });
 function libre(dir, base, ext) {           // nunca pisa un archivo
   let p = path.join(dir, `${base}.${ext}`), n = 2;
   while (fs.existsSync(p)) p = path.join(dir, `${base} (${n++}).${ext}`);
   return p;
 }
 ipcMain.handle('elegir', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], buttonLabel: 'Usar esta carpeta' }); return r.canceled ? null : r.filePaths[0]; });
+const orden = l => l.sort((a, b) => a.rel.localeCompare(b.rel, 'es', { numeric: true, sensitivity: 'base' }));
 ipcMain.handle('listar', (_, c) => {
+  if (c.startsWith('caja:')) { const id = c.slice(5); return orden(caja().ficha(id).archivos.map((rel, i) => ({ abs: `caja:${caja().dir(id)}/${i}`, rel })).filter(x => /\.pdf$/i.test(x.rel))); }
   if (!fs.existsSync(c) || !fs.statSync(c).isDirectory()) return null;
-  return pdfs(c).sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })).map(p => ({ abs: p, rel: path.relative(c, p).split(path.sep).join('/') }));
+  return orden(pdfs(c).map(p => ({ abs: p, rel: path.relative(c, p).split(path.sep).join('/') })));
 });
-ipcMain.handle('leer', (_, p) => fs.readFileSync(p));
+ipcMain.handle('leer', (_, p) => p.startsWith('caja:') ? caja().lee(p.slice(5)) : fs.readFileSync(p));
 ipcMain.handle('recurso', (_, n) => { const p = path.join(REC, path.basename(n)); return fs.existsSync(p) ? fs.readFileSync(p) : null; });
-ipcMain.handle('portada', (_, c) => { for (const n of ['portada.jpg', 'portada.jpeg', 'portada.png']) { const f = fs.readdirSync(c).find(x => x.toLowerCase() === n); if (f) return fs.readFileSync(path.join(c, f)); } return null; });
-ipcMain.handle('manual', (_, a) => (consola && consola.sinManual ? null : (!consola && leerJSON(guardado(a))) || leerJSON(path.join(REC, `datos_${a}.json`))) || { meses: {} });
+ipcMain.handle('portada', (_, c) => { if (c.startsWith('caja:')) { const id = c.slice(5), i = caja().ficha(id).archivos.findIndex(n => caja().PORTADA.test(n)); return i < 0 ? null : caja().lee(`${caja().dir(id)}/${i}`); } for (const n of ['portada.jpg', 'portada.jpeg', 'portada.png']) { const f = fs.readdirSync(c).find(x => x.toLowerCase() === n); if (f) return fs.readFileSync(path.join(c, f)); } return null; });
+ipcMain.handle('manual', (_, a) => { if (consola) return { man: { meses: {} } }; try { return { man: caja().json(`datos_${a}`) || { meses: {} } }; } catch { return { man: { meses: {} }, error: `Las cifras corregidas a mano de ${a} se han modificado desde fuera de la aplicación y no se usan. Vuelve a escribirlas.` }; } });
 ipcMain.handle('ocr', async (_, png) => {   // reconocimiento de texto sin internet
   if (!ocr) ocr = (async () => { const { createWorker } = require('tesseract.js');
     const w = await createWorker('spa', 1, { langPath: path.join(path.dirname(require.resolve('@tesseract.js-data/spa/package.json')), '4.0.0_best_int'), gzip: true, cachePath: app.getPath('temp'), cacheMethod: 'none' });
@@ -47,31 +55,22 @@ ipcMain.handle('guardar', async (_, destino, anio, word, excel, man, sinCarpeta)
     const d = await dialog.showOpenDialog(win, { title: sinCarpeta ? 'Elige dónde guardar la memoria.' : destino ? 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.' : 'La carpeta original ya no está donde estaba. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
     if (d.canceled) return { error: 'La memoria no se ha guardado.' };
     try { r = escribir(d.filePaths[0]); } catch (e) { return { error: 'No se ha podido guardar: ' + e.message }; } }
-  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(guardado(anio), JSON.stringify(man)); } catch {}
+  try { caja().escribe(`datos_${anio}`, JSON.stringify(man)); } catch (e) { r.aviso = `La memoria se ha guardado, pero no las cifras corregidas a mano: ${e.message}`; }
   return r;
 });
 ipcMain.handle('abrir', (_, p) => shell.openPath(p));
 ipcMain.handle('mostrar', (_, p) => shell.showItemInFolder(p));
 // carpetas guardadas dentro de la aplicación (en Mac, Almacen.swift)
-const VERSION = require('../package.json').version, FP = fs.promises, almacen = () => path.join(app.getPath('userData'), 'carpetas');
-const dirDe = id => { if (!/^[0-9a-f]{12}$/.test(id)) throw new Error('Carpeta desconocida'); return path.join(almacen(), id); };
-const guardadas = () => { let l = []; try { l = fs.readdirSync(almacen()); } catch {} return l.filter(d => /^[0-9a-f]{12}$/.test(d)).map(d => leerJSON(path.join(almacen(), d, 'ficha.json'))).filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha)); };
+const VERSION = require('../package.json').version;
 const borra = d => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-ipcMain.handle('guardadas', guardadas);
-ipcMain.handle('guardaCopia', async (_, c, anio, nPDF, analisis) => {     // si esa misma carpeta ya estaba guardada, la sustituye
-  const id = crypto.randomBytes(6).toString('hex'), tmp = path.join(almacen(), '.nueva-' + id);
-  try {
-    await FP.mkdir(path.join(tmp, 'partes'), { recursive: true, mode: 0o700 });
-    for (const p of [...pdfs(c), ...fs.readdirSync(c).filter(n => /^portada\.(jpe?g|png)$/i.test(n)).map(n => path.join(c, n))]) { const d = path.join(tmp, 'partes', path.relative(c, p)); await FP.mkdir(path.dirname(d), { recursive: true }); await FP.copyFile(p, d); }
-    await FP.writeFile(path.join(tmp, 'ficha.json'), JSON.stringify({ id, nombre: path.basename(c), anio, nPDF, fecha: new Date().toISOString(), origen: c }));
-    await FP.writeFile(path.join(tmp, 'lectura.json'), JSON.stringify({ version: VERSION, analisis }));
-    const viejas = guardadas().filter(f => f.origen === c); await FP.rename(tmp, dirDe(id)); for (const f of viejas) borra(dirDe(f.id)); return {};
-  } catch (e) { try { borra(tmp); } catch {} return { error: e.message }; }
+ipcMain.handle('guardadas', () => consola ? { fichas: [], alteradas: 0 } : { fichas: caja().guardadas(), alteradas: caja().alteradas().length });
+ipcMain.handle('guardaCopia', (_, c, anio, nPDF, analisis) => {     // si esa misma carpeta ya estaba guardada, la sustituye
+  try { caja().guardaCopia(c, [...pdfs(c).map(p => path.relative(c, p).split(path.sep).join('/')), ...fs.readdirSync(c).filter(n => caja().PORTADA.test(n))], { anio, nPDF }, { version: VERSION, analisis }); return {}; } catch (e) { return { error: e.message }; }
 });
-ipcMain.handle('abreCopia', (_, id) => { const d = dirDe(id), f = leerJSON(path.join(d, 'ficha.json')), l = leerJSON(path.join(d, 'lectura.json')), o = path.dirname(f.origen); return { carpeta: path.join(d, 'partes'), destino: fs.existsSync(o) ? o : null, analisis: l && l.version === VERSION ? l.analisis : null }; });
-ipcMain.handle('guardaLectura', (_, id, analisis) => fs.writeFileSync(path.join(dirDe(id), 'lectura.json'), JSON.stringify({ version: VERSION, analisis })));
-ipcMain.handle('quitaCopia', (_, id) => borra(dirDe(id)));
-ipcMain.handle('ocupa', () => { let t = 0; const v = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) v(p); else t += fs.statSync(p).size; } }; try { v(almacen()); } catch {} return t; });
+ipcMain.handle('abreCopia', (_, id) => { let f, l; try { f = caja().comprueba(id); } catch (e) { return { error: e.message }; } try { l = caja().json(caja().dir(id) + '/lectura'); } catch {} const o = path.dirname(f.origen); return { carpeta: 'caja:' + id, destino: fs.existsSync(o) ? o : null, analisis: l && l.version === VERSION ? l.analisis : null }; });
+ipcMain.handle('guardaLectura', (_, id, analisis) => caja().escribe(caja().dir(id) + '/lectura', JSON.stringify({ version: VERSION, analisis })));
+ipcMain.handle('quitaCopia', (_, id) => caja().borra(caja().dir(id))); ipcMain.handle('quitaAlteradas', () => caja().quitaAlteradas());
+ipcMain.handle('ocupa', () => caja().ocupa());
 // histórico de la aplicación (en Mac, Historico.swift): un xlsx es un ZIP
 function abreZip(b) {
   const o = {}; let f = b.length - 22; while (f >= Math.max(0, b.length - 65557) && b.readUInt32LE(f) !== 0x06054b50) f--; if (f < 0 || b.length < 22 || b.readUInt32LE(f) !== 0x06054b50) return o;
@@ -82,12 +81,11 @@ function abreZip(b) {
     p += 46 + l + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32); }
   return o;
 }
-const rutaH = () => path.join(app.getPath('userData'), 'historico.json');
 ipcMain.handle('eligeHistorico', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }], buttonLabel: 'Usar este histórico' }); return r.canceled ? null : r.filePaths[0]; });
 ipcMain.handle('leeExcel', (_, p) => { let z = {}; const b = fs.readFileSync(p); try { z = abreZip(b); } catch {} const h = z['xl/worksheets/sheet1.xml'] ?? z[Object.keys(z).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0]]; return { hoja: h?.toString('utf8') ?? null, cadenas: z['xl/sharedStrings.xml']?.toString('utf8') ?? null, nombre: path.basename(p) }; });
-ipcMain.handle('historico', () => leerJSON(rutaH()));
-ipcMain.handle('guardaHistorico', (_, h) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(rutaH() + '.tmp', JSON.stringify(h), { mode: 0o600 }); fs.renameSync(rutaH() + '.tmp', rutaH()); });
-ipcMain.handle('quitaHistorico', () => fs.rmSync(rutaH(), { force: true }));
+ipcMain.handle('historico', () => { if (consola) return { hist: null }; try { return { hist: caja().json('historico') }; } catch { return { hist: null, alterado: true }; } });
+ipcMain.handle('guardaHistorico', (_, h) => caja().escribe('historico', JSON.stringify(h)));
+ipcMain.handle('quitaHistorico', () => caja().borra('historico'));
 // desinstalar: se borran las copias ya, y el resto en cuanto se cierra la aplicación. No toca la carpeta original ni los Word y Excel guardados.
 const GUION = ['@echo off', 'for /L %%i in (1,1,60) do (tasklist /FI "PID eq %MPC_PID%" /NH 2>nul | find "%MPC_PID%" >nul && ping -n 2 127.0.0.1 >nul)', '"%MPC_DES%" /S --delete-app-data',
   'for /L %%i in (1,1,20) do (if exist "%MPC_DATOS%" (rmdir /s /q "%MPC_DATOS%" 2>nul & ping -n 2 127.0.0.1 >nul))', 'if exist "%MPC_COPIA%" rmdir /s /q "%MPC_COPIA%"', '(goto) 2>nul & del "%~f0"', ''].join('\r\n');
@@ -98,7 +96,7 @@ ipcMain.handle('desinstalar', async () => {
     const g = path.join(temp, 'memoria-desinstalar.cmd'); fs.writeFileSync(g, GUION);
     const env = { ...process.env, MPC_PID: String(process.pid), MPC_DES: des, MPC_DATOS: datos, MPC_COPIA: path.join(process.env.LOCALAPPDATA || temp, 'memoria-proteccion-civil-updater') };
     await new Promise((ok, no) => { const p = spawn('cmd.exe', ['/d', '/c', g], { detached: true, stdio: 'ignore', windowsHide: true, cwd: temp, env }); p.once('error', no); p.once('spawn', () => { p.unref(); ok(); }); });
-    try { borra(almacen()); for (const n of fs.readdirSync(datos)) if (/^(datos_\d+|historico)\.json/.test(n)) fs.rmSync(path.join(datos, n), { force: true }); for (const d of fs.readdirSync(temp)) if (d.startsWith('memoria-') && fs.existsSync(path.join(temp, d, 'instalador.exe'))) borra(path.join(temp, d)); } catch {}
+    try { caja().borraTodo(); for (const d of fs.readdirSync(temp)) if (d.startsWith('memoria-') && fs.existsSync(path.join(temp, d, 'instalador.exe'))) borra(path.join(temp, d)); } catch {}
     setTimeout(() => app.exit(0), 300); return {};
   } catch (e) { return { error: 'No se ha podido desinstalar: ' + e.message }; }
 });
@@ -135,7 +133,10 @@ ipcMain.handle('instalar', async () => {
 ipcMain.handle('consola', () => consola);
 ipcMain.on('log', (_, s) => console.log(s));
 ipcMain.on('fin', (_, c) => app.exit(c));
+const primera = !!consola || app.requestSingleInstanceLock(); if (!primera) app.quit();       // dos ventanas a la vez podrían pisarse lo guardado
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
+  if (!primera) return;
   try { for (const d of fs.readdirSync(app.getPath('temp'))) if (d.startsWith('memoria-') && fs.existsSync(path.join(app.getPath('temp'), d, 'instalador.exe')) && Date.now() - fs.statSync(path.join(app.getPath('temp'), d)).mtimeMs > 36e5) fs.rmSync(path.join(app.getPath('temp'), d), { recursive: true, force: true }); } catch {}      // instaladores ya usados
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
   win = new BrowserWindow({ width: 1080, height: 860, minWidth: 940, minHeight: 640, show: !consola, title: 'Memoria Protección Civil Guadarrama', icon: path.join(REC, 'logo.png'),

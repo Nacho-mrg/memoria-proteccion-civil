@@ -76,15 +76,14 @@ private extension Hoja { static func dia(_ z0: Int) -> (Int, Int, Int) {       /
 
 // MARK: guardado
 extension Historico {
-    static let archivo = GUARDADO.appendingPathComponent("historico.json")
-    static func cargar() -> Historico? { (try? Data(contentsOf: archivo)).flatMap { try? JSONDecoder().decode(Historico.self, from: $0) } }
+    /// nil si no hay; si se ha tocado desde fuera, da error
+    static func cargar() throws -> Historico? { try Caja.lee("historico").map { try JSONDecoder().decode(Historico.self, from: $0) } }
     /// El Excel nuevo sustituye al anterior en las fechas que abarca; lo que quede fuera se conserva
     static func meter(_ u: URL) throws -> Historico {
         var h = try leerHistorico(Data(contentsOf: u), u.lastPathComponent); let a = h.filas.first!.fecha, b = h.filas.last!.fecha, ids = Set(h.filas.map(\.id))
-        if let v = cargar() { h.filas = (h.filas + v.filas.filter { ($0.fecha < a || $0.fecha > b) && !ids.contains($0.id) }).sorted { ($0.fecha, $0.ini, $0.id) < ($1.fecha, $1.ini, $1.id) } }
-        try FileManager.default.createDirectory(at: GUARDADO, withIntermediateDirectories: true); try JSONEncoder().encode(h).write(to: archivo, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: archivo.path); return h }
-    static func quitar() { try? FileManager.default.removeItem(at: archivo) }
+        if let v = try? cargar() { h.filas = (h.filas + v.filas.filter { ($0.fecha < a || $0.fecha > b) && !ids.contains($0.id) }).sorted { ($0.fecha, $0.ini, $0.id) < ($1.fecha, $1.ini, $1.id) } }
+        try Caja.escribe("historico", JSONEncoder().encode(h)); return h }
+    static func quitar() { Caja.borra("historico") }
     func totales(_ a: Int) -> Anterior? {        // solo si están los doce meses
         let f = filas.filter { $0.a == a }; guard Set(f.map(\.mes)).count == 12 else { return nil }
         return Anterior(servicios: f.count, horas: Int(f.reduce(0) { $0 + $1.dur*Double($1.n) }.rounded()), san: f.map(\.san).reduce(0, +), gen: f.map(\.gen).reduce(0, +), inc: f.map(\.inc).reduce(0, +)) }
