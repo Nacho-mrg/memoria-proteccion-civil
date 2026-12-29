@@ -35,9 +35,10 @@ La aplicación no lleva firma de desarrollador de pago, así que el sistema avis
 ## Usar
 
 1. Arrastra a la ventana la carpeta con los partes del año, o pulsa «Elegir carpeta…».
-2. Espera a que termine. La memoria en Word y un Excel de control aparecen al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
-3. Repasa el panel y la hoja «A revisar» del Excel, que recoge lo que no se ha podido leer con seguridad.
-4. Si hay que cambiar una cifra, escríbela en «Corregir datos» y pulsa «Volver a crear la memoria».
+2. Repasa el panel. Todavía no se ha creado ningún archivo.
+3. Si hay que cambiar una cifra, escríbela en «Corregir datos».
+4. Pulsa «Guardar Word y Excel». La memoria y un Excel de control se guardan al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
+5. Mira la hoja «A revisar» del Excel, que recoge lo que no se ha podido leer con seguridad. Si después corriges algo, pulsa «Volver a guardar».
 
 ![Pantalla de inicio](capturas/inicio.png)
 
@@ -67,6 +68,8 @@ El panel señala las guardias de las que hay un parte asistencial o una revisió
 ## Actualizar
 
 Pulsa «Buscar actualizaciones» en la parte inferior de la ventana. Si hay una versión nueva, la aplicación enseña los cambios, la descarga, la instala y se vuelve a abrir. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
+
+En Mac, las versiones 1.2.0 y 1.2.1 pueden quedarse en «Instalando» al actualizar. La versión nueva ya está instalada: pulsa Opción + Comando + Esc, fuerza la salida de la aplicación y se abrirá sola. Está corregido desde la 1.2.2.
 
 Cada versión va firmada y la aplicación rechaza cualquier descarga que no coincida con esa firma. Los cambios de cada una están en «Notas de parche» y en [Releases](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases).
 
@@ -107,7 +110,7 @@ npx electron .
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.2 "Primer cambio" "Segundo cambio"
+./publicar.sh 1.2.3 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.

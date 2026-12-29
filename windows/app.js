@@ -14,21 +14,21 @@ async function abrir(c) {
   if (ocupado || !c) return; ver(false); fallo('err', ''); fallo('err2', ''); hecho = {}; cargando(true);
   try { const a = await analizar(c, p => cargando(true, p));
     if (!a.servicios.length && !a.intervenciones.length) throw new Error(a.nPDF ? `Hay ${a.nPDF} PDF, pero ninguno es un parte reconocible.` : 'No hay ningún PDF en esa carpeta.');
-    carpeta = c; A = a; man = await pc.manual(a.anio); man.meses ??= {}; await recursos(c); await generar(); pintar(); ver(true);
+    carpeta = c; A = a; man = await pc.manual(a.anio); man.meses ??= {}; usado = JSON.stringify(man); await recursos(c); pintar(); ver(true);
   } catch (e) { fallo('err', e.message); } finally { cargando(false); }
 }
 async function generar() {
-  $('rehacer').disabled = true; const r = await pc.guardar(carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), JSON.parse(JSON.stringify(man)));
+  $('rehacer').disabled = $('bg').disabled = true; const r = await pc.guardar(carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), JSON.parse(JSON.stringify(man)));
   fallo('err2', r.error || ''); if (!r.error) { hecho = r; usado = JSON.stringify(man); } estado();
 }
 function estado() {
-  $('creada').textContent = `Memoria ${A.anio}${hecho.word ? ' creada' : ''}`; $('ruta').textContent = hecho.word || ''; for (const b of ['bw', 'bx', 'bv']) $(b).disabled = !hecho.word;
-  const c = JSON.stringify(man) !== usado; $('cambios').hidden = !c; $('rehacer').disabled = !c;
+  $('creada').textContent = `Memoria ${A.anio}${hecho.word ? ' guardada' : ''}`; $('ruta').textContent = hecho.word || `Sin guardar todavía. El Word y el Excel irán a ${carpeta.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '')}`; for (const b of ['bw', 'bx', 'bv']) $(b).hidden = !hecho.word; $('bg').hidden = !!hecho.word; $('bg').disabled = false;
+  const c = !!hecho.word && JSON.stringify(man) !== usado; $('cambios').hidden = !c; $('rehacer').disabled = !c;
 }
 function casilla(calc, val, pone, nombre) { const i = document.createElement('input'); i.inputMode = 'numeric'; i.placeholder = calc; i.value = val ?? ''; i.setAttribute('aria-label', nombre); i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); pone(i.value === '' ? undefined : +i.value); totales(); estado(); }; return i; }
 const pon = (m, k, v) => { const o = { ...man.meses[m], [k]: v }; if (v === undefined || v === '') delete o[k]; if (vacio(o)) delete man.meses[m]; else man.meses[m] = o; };
 function pintar() {
-  $('info').textContent = `La hoja «A revisar» del Excel tiene ${A.avisos.length} avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y vuelve a crear la memoria; si la dejas vacía, se usa la de los partes, en gris.`;
+  $('info').textContent = `La hoja «A revisar» del Excel tiene ${A.avisos.length} avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y guarda la memoria; si la dejas vacía, se usa la de los partes, en gris.`;
   const T = $('tabla'); T.replaceChildren(); const h = T.insertRow(); for (const c of CAB) { const x = document.createElement('th'); x.textContent = c; h.append(x); }
   for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = T.insertRow(); f.insertCell().textContent = MES[m];
     CAMPOS.forEach((k, j) => { if (j === 5) f.insertCell().style.fontWeight = '600'; f.insertCell().append(casilla(c.t[k] ?? c[k], man.meses[m]?.[k], v => pon(m, k, v), `${MES[m]}, ${CAB[j < 5 ? j + 1 : j + 2]}`)); }); const n = sinActa(A, m).length, x = f.insertCell(); x.textContent = n; x.className = n ? 'e' : 'g'; }
@@ -69,7 +69,7 @@ function totales() {
   const r = T.rows[13]; while (r.cells.length) r.deleteCell(0); for (const x of ['Total', ...ORDEN.map(k => S(f => f.t[k])), S(f => f.n), S(f => f.horas), '', S(f => f.san), S(f => f.gen), S(f => f.inc), sinActa(A).length]) r.insertCell().textContent = x;
 }
 $('texto').oninput = () => { pon($('mes').value, 'texto', $('texto').value); estado(); };
-$('elegir').onclick = async () => abrir(await pc.elegir()); $('otra').onclick = () => ver(false); $('rehacer').onclick = () => generar().catch(e => { fallo('err2', e.message); estado(); });
+$('elegir').onclick = async () => abrir(await pc.elegir()); $('otra').onclick = () => ver(false); $('rehacer').onclick = $('bg').onclick = () => generar().catch(e => { fallo('err2', e.message); estado(); });
 $('bw').onclick = () => pc.abrir(hecho.word); $('bx').onclick = () => pc.abrir(hecho.excel); $('bv').onclick = () => pc.mostrar(hecho.word);
 document.ondragover = e => { e.preventDefault(); document.body.classList.add('sobre'); }; document.ondragleave = () => document.body.classList.remove('sobre');
 document.ondrop = e => { e.preventDefault(); document.body.classList.remove('sobre'); const f = e.dataTransfer.files[0]; if (f) abrir(pc.ruta(f)); };

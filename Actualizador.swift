@@ -54,7 +54,7 @@ func esMayor(_ a: String, _ b: String) -> Bool { a.compare(b, options: .numeric)
             try fm.moveItem(at: aqui, to: vieja)
             do { try fm.moveItem(at: app, to: aqui) } catch { try? fm.moveItem(at: vieja, to: aqui); throw error }
             let t = Process(); t.executableURL = URL(fileURLWithPath: "/bin/sh"); t.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh", "\(ProcessInfo.processInfo.processIdentifier)", aqui.path]; try t.run()
-            if let n = NSApp, n.isRunning { n.terminate(nil) } else { print("instalada", p.version); exit(0) }
+            print("instalada", p.version); exit(0)      // terminate() no cierra la aplicación mientras haya una ventana de diálogo abierta, y aquí siempre la hay
         } catch { try? fm.removeItem(at: dir); paso = .error(explica(error)) }
     }
     private func orden(_ x: String, _ a: [String]) throws { let p = Process(); p.executableURL = URL(fileURLWithPath: x); p.arguments = a; p.standardError = FileHandle.nullDevice; try p.run(); p.waitUntilExit(); if p.terminationStatus != 0 { throw Fallo("La versión descargada no se ha podido comprobar y no se ha instalado.") } }

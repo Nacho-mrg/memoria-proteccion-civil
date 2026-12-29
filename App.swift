@@ -27,7 +27,7 @@ final class Modelo: ObservableObject {
     @Published var error = ""
     @Published var word: URL?
     @Published var excel: URL?
-    var cambiado: Bool { usado != man }
+    var cambiado: Bool { word != nil && usado != man }
     private var usado = Manual()
     func abrir(_ u: URL) {
         var dir: ObjCBool = false
@@ -39,7 +39,7 @@ final class Modelo: ObservableObject {
             DispatchQueue.main.async {
                 self.ocupado = false
                 if a.servicios.isEmpty && a.intervenciones.isEmpty { self.error = a.nPDF == 0 ? "No hay ningún PDF en esa carpeta (o macOS no ha dado permiso para leerla)." : "Hay \(a.nPDF) PDF, pero ninguno es un parte reconocible."; return }
-                self.A = a; self.man = cargarManual(a.anio); self.generar() } }
+                self.A = a; self.man = cargarManual(a.anio); self.usado = self.man } }
     }
     func generar() {
         guard let A, let c = carpeta else { return }
@@ -121,7 +121,7 @@ struct Vista: View {
             if M.ocupado {
                 HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320, height: 6); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44, alignment: .leading) }.padding(.top, 6)
             } else {
-                Text("Vale con los partes ordenados por meses o todos sueltos. La memoria en Word aparece al lado de la carpeta.").font(.system(size: 15)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480)
+                Text("Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y el Excel de control.").font(.system(size: 15)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480)
                 Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)).font(.system(size: 15)).padding(.top, 8)
             }
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO) }
@@ -141,11 +141,12 @@ struct Vista: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Logo(alto: 86).padding(.trailing, 6)
-                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) creada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "").font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2) }
+                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) guardada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "Sin guardar todavía. El Word y el Excel irán a \(M.carpeta?.deletingLastPathComponent().path ?? "")").font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2) }
                 Spacer(minLength: 10)
-                Button("Abrir Word") { if let u = M.word { NSWorkspace.shared.open(u) } }.buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction).disabled(M.word == nil)
+                if M.word == nil { Button("Guardar Word y Excel") { M.generar() }.buttonStyle(Boton(lleno: true)) } else {
+                Button("Abrir Word") { if let u = M.word { NSWorkspace.shared.open(u) } }.buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction)
                 Button("Abrir Excel") { if let u = M.excel { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.excel == nil)
-                Button("Ver en Finder") { if let u = M.word { NSWorkspace.shared.activateFileViewerSelecting([u]) } }.buttonStyle(Boton()).disabled(M.word == nil)
+                Button("Ver en Finder") { if let u = M.word { NSWorkspace.shared.activateFileViewerSelecting([u]) } }.buttonStyle(Boton()) }
                 Button("Otra carpeta…") { M.A = nil }.buttonStyle(Boton())
             }.fixedSize(horizontal: false, vertical: true)
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).padding(.top, 8) }
@@ -156,7 +157,7 @@ struct Vista: View {
             HStack(spacing: 22) { pesta(0, "El año"); pesta(1, "Guardias sin parte" + (falta.isEmpty ? "" : " (\(falta.count))")); pesta(2, "Corregir datos") }
             LINEA.frame(height: 1)
             ScrollView { Group { switch pestana { case 0: anio(A, F); case 1: faltan(A); default: datos(A, F) } }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading) }
-            if M.cambiado { LINEA.frame(height: 1); HStack { Text("Hay cambios sin pasar al Word").fontWeight(.semibold).foregroundColor(Color(0xa34a00)); Spacer(); Button("Volver a crear la memoria") { M.generar() }.buttonStyle(Boton(lleno: true)) }.padding(.vertical, 10) }
+            if M.cambiado { LINEA.frame(height: 1); HStack { Text("Hay cambios sin pasar al Word").fontWeight(.semibold).foregroundColor(Color(0xa34a00)); Spacer(); Button("Volver a guardar") { M.generar() }.buttonStyle(Boton(lleno: true)) }.padding(.vertical, 10) }
         }.padding(.horizontal, 24).padding(.top, 16).id(M.carpeta)
     }
     func titulo(_ t: String) -> some View { Text(t).font(.system(size: 16, weight: .semibold)) }
@@ -192,7 +193,7 @@ struct Vista: View {
     }
     func datos(_ A: Analisis, _ F: [MesDatos]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("La hoja «A revisar» del Excel tiene \(A.avisos.count) avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y vuelve a crear la memoria; si la dejas vacía, se usa la de los partes, en gris.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+            Text("La hoja «A revisar» del Excel tiene \(A.avisos.count) avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y guarda la memoria; si la dejas vacía, se usa la de los partes, en gris.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 4) {
                         GridRow { Text("Mes").gridColumnAlignment(.leading); ForEach(["Mañana","Tarde","Mañ.+tarde","Noche","Eventos","Servicios","Horas","Volunt.","Sanit.","General.","Incid.","Sin parte"], id: \.self) { Text($0) } }.font(.caption.bold())
                         ForEach(1...12, id: \.self) { m in let c = calcular(A, m)
@@ -221,7 +222,7 @@ struct Principal: App {
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let A = analizar(c) { _ in }
     for (n, w, h) in [("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300)] {
-        let M = Modelo(); if n != "m0" { M.A = A; M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.carpeta = c }
+        let M = Modelo(); if n != "m0" { M.A = A; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx") }; M.carpeta = c }
         let v = NSHostingView(rootView: Vista(M: M, pestana: n == "m2" ? 1 : n == "m3" ? 2 : 0)); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = v; v.frame = NSRect(x: 0, y: 0, width: w, height: h); v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(n).png")) } }

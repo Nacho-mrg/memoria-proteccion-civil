@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.2.2",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Al elegir la carpeta ya no se crean archivos: primero ves el panel, y el Word y el Excel se guardan cuando pulsas «Guardar Word y Excel».",
+   "Corregido en Mac: al actualizar, la aplicación se quedaba en «Instalando» y había que forzar la salida. Ahora se cierra y se vuelve a abrir sola. Si vienes de la 1.2.0 o la 1.2.1, puede que tengas que forzar la salida una última vez."
+  ]
+ },
+ {
   "version": "1.2.1",
   "fecha": "2026-12-29",
   "cambios": [
