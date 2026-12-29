@@ -93,39 +93,43 @@ func lineaSinActa(_ s: Servicio) -> String { "\(String(format: "%02d/%02d", s.di
 struct Casilla: View {
     let calc: Int; @Binding var v: Int?; @State private var t = ""
     var body: some View {
-        TextField("\(calc)", text: $t).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 56).foregroundColor(.orange)
+        TextField("\(calc)", text: $t).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 56*ESC).foregroundColor(Color(0xa34a00))
             .onAppear { t = v.map(String.init) ?? "" }
             .onChange(of: t) { n in let c = n.filter(\.isNumber); if c != n { t = c }; v = Int(c) }
     }
 }
 extension Color { init(_ h: Int) { self.init(red: Double(h >> 16 & 255)/255, green: Double(h >> 8 & 255)/255, blue: Double(h & 255)/255) } }
+/// En ventanas grandes todo crece en proporción, en vez de quedarse pequeño en medio de la pantalla (en Windows, windows/main.js)
+var ESC: CGFloat = 1
+func escala(_ t: CGSize) -> CGFloat { (20 * min(1.8, max(1, min(t.width / 1400, t.height / 1000)))).rounded(.down) / 20 }
 let AZUL = Color(0x1a3f94), AZUL2 = AZUL, NARANJA = Color(0xf7901e), FALTA = NARANJA, EVENTO = Color(0x5f8fe0), TINTA = Color(0x1c2433), GRIS = Color(0x5b6475), HIELO = Color(0xf2f4f8), LINEA = Color(0xdfe3ea), ROJO = Color(0xb3261e)
-struct Logo: View { var alto: CGFloat; var body: some View { if let i = NSImage(contentsOf: RECURSOS.appendingPathComponent("logo-app.png")) { Image(nsImage: i).resizable().interpolation(.high).scaledToFit().frame(height: alto).accessibilityLabel("Protección Civil Guadarrama") } } }
-struct Boton: ButtonStyle { var lleno = false; var rojo = false; @Environment(\.isEnabled) var activo
-    func makeBody(configuration c: Configuration) -> some View { c.label.padding(.horizontal, 14).padding(.vertical, 7).foregroundColor(lleno ? .white : rojo ? ROJO : AZUL)
-        .background(RoundedRectangle(cornerRadius: 7).fill(lleno ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(lleno ? AZUL : rojo ? ROJO : Color(0x9fb0cf))).opacity(!activo ? 0.5 : c.isPressed ? 0.75 : 1).contentShape(Rectangle()) } }
+struct Logo: View { var alto: CGFloat; var body: some View { if let i = NSImage(contentsOf: RECURSOS.appendingPathComponent("logo-app.png")) { Image(nsImage: i).resizable().interpolation(.high).scaledToFit().frame(height: alto*ESC).accessibilityLabel("Protección Civil Guadarrama") } } }
+var PANEL: some View { RoundedRectangle(cornerRadius: 10).strokeBorder(LINEA) }
+struct Boton: ButtonStyle { var lleno = false; var rojo = false; @State private var sobre = false; @Environment(\.isEnabled) var activo
+    func makeBody(configuration c: Configuration) -> some View { c.label.padding(.horizontal, 14*ESC).padding(.vertical, 7*ESC).foregroundColor(lleno ? .white : rojo ? ROJO : AZUL)
+        .background(RoundedRectangle(cornerRadius: 7).fill(lleno ? (sobre && activo ? Color(0x12306f) : AZUL) : sobre && activo ? HIELO : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(lleno ? AZUL : rojo ? ROJO : Color(0x9fb0cf))).opacity(!activo ? 0.5 : c.isPressed ? 0.75 : 1).contentShape(Rectangle()).onHover { sobre = $0 } } }
 func plural(_ n: Int, _ u: String, _ v: String) -> String { "\(n) \(n == 1 ? u : v)" }
 func describe(_ s: Servicio) -> String { "\(s.titulo.isEmpty ? NOMBRE[s.clase]! : s.titulo): " + (s.sinParte && s.hHist == nil ? "falta el parte de actividad" : "\(plural(s.gente, "voluntario", "voluntarios")), \(fmt(s.horas)) horas\(s.sinParte ? ", falta el parte de actividad" : "")") }
 
 struct Cuadrante: View { let A: Analisis; @State private var sel = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 2) { Color.clear.frame(width: 84, height: 16); ForEach(1...31, id: \.self) { Text("\($0)").font(.system(size: 11)).foregroundColor(GRIS).frame(maxWidth: .infinity) } }
+            HStack(spacing: 2) { Color.clear.frame(width: 84*ESC, height: 16*ESC); ForEach(1...31, id: \.self) { Text("\($0)").font(.system(size: 11*ESC)).foregroundColor(GRIS).frame(maxWidth: .infinity) } }
             ForEach(1...12, id: \.self) { m in fila(m) }
-            Text(sel.isEmpty ? "Pulsa un día para ver sus servicios." : sel).frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading).padding(.top, 8).textSelection(.enabled)
+            Text(sel.isEmpty ? "Pulsa un día para ver sus servicios." : sel).frame(maxWidth: .infinity, minHeight: 42*ESC, alignment: .topLeading).padding(.top, 8).textSelection(.enabled)
         } }
     func fila(_ m: Int) -> some View {
         let S = A.servicios.filter { $0.mes == m }, nd = Calendar(identifier: .gregorian).range(of: .day, in: .month, for: DateComponents(calendar: Calendar(identifier: .gregorian), year: A.anio, month: m, day: 1).date!)!.count
-        return HStack(spacing: 2) { Text(MES[m]).font(.system(size: 13)).foregroundColor(S.isEmpty ? GRIS : TINTA).frame(width: 84, alignment: .leading)
+        return HStack(spacing: 2) { Text(MES[m]).font(.system(size: 13*ESC)).foregroundColor(S.isEmpty ? GRIS : TINTA).frame(width: 84*ESC, alignment: .leading)
             ForEach(1...31, id: \.self) { d in celda(m, d, S.filter { $0.dia == d }).opacity(d > nd ? 0 : 1) } } }
     @ViewBuilder func celda(_ m: Int, _ d: Int, _ s: [Servicio]) -> some View {
         let f = RoundedRectangle(cornerRadius: 3)
-        if s.isEmpty { f.fill(HIELO).frame(maxWidth: .infinity).frame(height: 21) } else {
+        if s.isEmpty { f.fill(HIELO).frame(maxWidth: .infinity).frame(height: 21*ESC) } else {
             let falta = s.contains { $0.sinParte }, t = "\(d) de \(MES[m].lowercased())\n" + s.map(describe).joined(separator: "\n")
             Button { sel = sel == t ? "" : t } label: {
                 f.fill(falta ? .white : s.contains { $0.clase == "E" } ? EVENTO : AZUL2).overlay(f.strokeBorder(falta ? FALTA : .clear, lineWidth: 3))
-                    .overlay(Text(s.count > 1 ? "\(s.count)" : "").font(.system(size: 11, weight: .semibold)).foregroundColor(falta ? TINTA : s.contains { $0.clase == "E" } ? Color(0x0b1c42) : .white))
-                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(sel == t ? TINTA : .clear, lineWidth: 2.5).padding(-2)).frame(maxWidth: .infinity).frame(height: 21).contentShape(Rectangle())
+                    .overlay(Text(s.count > 1 ? "\(s.count)" : "").font(.system(size: 11*ESC, weight: .semibold)).foregroundColor(falta ? TINTA : s.contains { $0.clase == "E" } ? Color(0x0b1c42) : .white))
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(sel == t ? TINTA : .clear, lineWidth: 2.5).padding(-2)).frame(maxWidth: .infinity).frame(height: 21*ESC).contentShape(Rectangle())
             }.buttonStyle(.plain).help(t).accessibilityLabel(t) } }
 }
 struct Vista: View {
@@ -135,11 +139,12 @@ struct Vista: View {
     func ant(_ k: WritableKeyPath<Anterior, Int?>) -> Binding<Int?> {
         Binding(get: { M.man.anterior?[keyPath: k] }, set: { var x = M.man.anterior ?? Anterior(); x[keyPath: k] = $0; M.man.anterior = x == Anterior() ? nil : x }) }
     var texto: Binding<String> { Binding(get: { M.man.meses["\(mesTexto)"]?.texto ?? "" }, set: { var x = M.man.meses["\(mesTexto)"] ?? MesManual(); x.texto = $0.isEmpty ? nil : $0; M.man.meses["\(mesTexto)"] = x == MesManual() ? nil : x }) }
+    @State private var bajo = false; @State private var ancho = false      // caben dos columnas
     var body: some View {
-        VStack(spacing: 0) {
-            if C.paso != .abierta && !suelta { Bloqueo() } else if let A = M.A { resultado(A) } else { inicio }
-            Pie()
-        }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
+        GeometryReader { g in let e = escala(g.size), _ = (ESC = e); VStack(spacing: 0) { Group {
+            if C.paso != .abierta && !suelta { Bloqueo() } else if let A = M.A { resultado(A) } else { inicio } }.id(e)
+            Pie(esc: e)
+        }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280; bajo = g.size.height < 720 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280; bajo = $0.height < 720 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
         .onDrop(of: [.fileURL], isTargeted: $encima) { p in
             _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { M.abrir(u) } } }; return true }
         .onOpenURL { M.abrir($0) }
@@ -149,48 +154,47 @@ struct Vista: View {
     var inicio: some View {
         VStack(spacing: 12) {
             Logo(alto: M.ocupado ? 290 : hayLista && M.hist != nil ? 104 : hayLista ? 160 : M.hist != nil ? 200 : 270).padding(.bottom, hayLista || M.hist != nil ? 2 : 14)
-            Text(M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28, weight: .semibold)).foregroundColor(AZUL)
+            Text(M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28*ESC, weight: .semibold)).foregroundColor(AZUL)
             if M.ocupado {
-                HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320, height: 6); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44, alignment: .leading) }.padding(.top, 6)
+                HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*ESC*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320*ESC, height: 6*ESC); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44*ESC, alignment: .leading) }.padding(.top, 6)
             } else {
-                Text("Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y el Excel de control.").font(.system(size: 15)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480)
-                HStack(spacing: 10) { Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)); if M.hist == nil { Button("Añadir histórico en Excel…", action: elegirHistorico).buttonStyle(Boton()) } }.font(.system(size: 15)).padding(.top, 6)
+                if !(bajo && hayLista && M.hist != nil) { Text("Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y el Excel de control.").font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC) }
+                HStack(spacing: 10) { Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)); if M.hist == nil { Button("Añadir histórico en Excel…", action: elegirHistorico).buttonStyle(Boton()) } }.font(.system(size: 15*ESC)).padding(.top, 6)
             }
-            if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true) }
+            if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 620*ESC).fixedSize(horizontal: false, vertical: true) }
             if M.alteradas > 0 && !M.ocupado { alterado(M.alteradas == 1 ? "Una carpeta guardada se ha modificado desde fuera de la aplicación y no se usa." : "\(M.alteradas) carpetas guardadas se han modificado desde fuera de la aplicación y no se usan.", M.quitarAlteradas) }
             if M.histAlterado && !M.ocupado { alterado("El histórico se ha modificado desde fuera de la aplicación y no se usa. Quítalo y vuelve a añadir el Excel.", M.quitarHistorico) }
             if hayLista { lista }
             if let h = M.hist, !M.ocupado { historico(h) }
         }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).padding(28)
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).frame(maxWidth: 1160*ESC, maxHeight: 880*ESC).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.frame(maxWidth: 620).fixedSize(horizontal: false, vertical: true) }
+    func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.frame(maxWidth: 620*ESC).fixedSize(horizontal: false, vertical: true) }
     var hayLista: Bool { !M.guardadas.isEmpty && !M.ocupado }
     var lista: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Carpetas guardadas").font(.system(size: 16, weight: .semibold))
-            Text("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.").font(.system(size: 13)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+            Text("Carpetas guardadas").font(.system(size: 16*ESC, weight: .semibold))
+            Text("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
             ScrollView { VStack(spacing: 0) { ForEach(M.guardadas) { f in
-                LINEA.frame(height: 1)
+                if f.id != M.guardadas.first?.id { LINEA.frame(height: 1) }
                 HStack(spacing: 10) {
-                    Button { M.abrir(f) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(f.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12)).foregroundColor(GRIS) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain).help(f.origen)
+                    Button { M.abrir(f) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(f.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12*ESC)).foregroundColor(GRIS) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain).help(f.origen)
                     Button("Abrir") { M.abrir(f) }.buttonStyle(Boton()); Button("Quitar") { quitar = f }.buttonStyle(Boton())
-                }.padding(.vertical, 7).padding(.trailing, 6) } } }.frame(maxHeight: min(CGFloat(M.guardadas.count) * 48, M.hist == nil ? 192 : 144))
-        }.frame(maxWidth: 620).padding(.top, 14)
+                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } } }.frame(maxHeight: min(CGFloat(M.guardadas.count) * 49, M.hist == nil ? 196 : 147)*ESC).overlay(PANEL)
+        }.frame(maxWidth: 620*ESC).padding(.top, 14)
         .alert("¿Quitar «\(quitar?.nombre ?? "")» de la aplicación?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { f in Button("Quitar", role: .destructive) { M.quitar(f) }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Se borra la copia guardada aquí. La carpeta original no se toca.") }
     }
     func historico(_ h: Historico) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Histórico de la aplicación").font(.system(size: 16, weight: .semibold))
-            Text("Completa la memoria de cada carpeta sin contar dos veces lo que ya está en los partes.").font(.system(size: 13)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            LINEA.frame(height: 1)
+            Text("Histórico de la aplicación").font(.system(size: 16*ESC, weight: .semibold))
+            Text("Completa la memoria de cada carpeta sin contar dos veces lo que ya está en los partes.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) { Text("\(miles(h.filas.count)) servicios, de \(String(h.anios.last!)) a \(String(h.anios.first!))").fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Añadido el \(h.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12)).foregroundColor(GRIS) }.help(h.archivo)
+                VStack(alignment: .leading, spacing: 1) { Text("\(miles(h.filas.count)) servicios, de \(String(h.anios.last!)) a \(String(h.anios.first!))").fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Añadido el \(h.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12*ESC)).foregroundColor(GRIS) }.help(h.archivo)
                 Spacer()
                 Menu("Memoria sin partes") { ForEach(h.anios, id: \.self) { a in Button("Año \(String(a))") { M.abrir(anio: a) } } }.menuStyle(.borderlessButton).fixedSize().foregroundColor(AZUL).help("Hace la memoria de un año solo con el histórico")
                 Button("Actualizar…", action: elegirHistorico).buttonStyle(Boton()); Button("Quitar") { quitarH = true }.buttonStyle(Boton())
-            }.padding(.vertical, 5).padding(.trailing, 6)
-        }.frame(maxWidth: 620).padding(.top, 6)
+            }.padding(.vertical, 8*ESC).padding(.leading, 14).padding(.trailing, 12).overlay(PANEL)
+        }.frame(maxWidth: 620*ESC).padding(.top, 6)
         .alert("¿Quitar el histórico de la aplicación?", isPresented: $quitarH) { Button("Quitar", role: .destructive) { M.quitarHistorico() }; Button("Cancelar", role: .cancel) {} } message: { Text("Se borra la copia guardada aquí. Tu Excel no se toca.") }
     }
     func elegirHistorico() { let p = NSOpenPanel(); p.canChooseFiles = true; p.allowedContentTypes = [UTType(filenameExtension: "xlsx") ?? .data]; p.prompt = "Usar este histórico"; if p.runModal() == .OK, let u = p.url { M.meterHistorico(u) } }
@@ -198,7 +202,7 @@ struct Vista: View {
     func cifra(_ n: Int, _ t: String, _ p: String, _ alerta: Bool = false, primera: Bool = false) -> some View {
         HStack(spacing: 0) {
             if !primera { (alerta ? NARANJA : LINEA).frame(width: alerta ? 4 : 1).padding(.trailing, 16) }
-            VStack(alignment: .leading, spacing: 1) { Text(miles(n)).font(.system(size: 30, weight: .semibold)).foregroundColor(alerta ? Color(0xa85400) : AZUL); Text(t); Text(p.isEmpty ? " " : p).font(.system(size: 12)).underline(alerta).foregroundColor(alerta ? AZUL : GRIS) }.lineLimit(1).minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 1) { Text(miles(n)).font(.system(size: 30*ESC, weight: .semibold)).foregroundColor(alerta ? Color(0xa85400) : AZUL); Text(t); Text(p.isEmpty ? " " : p).font(.system(size: 12*ESC)).underline(alerta).foregroundColor(alerta ? AZUL : GRIS) }.lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 8)
         }.frame(maxWidth: .infinity).contentShape(Rectangle()) }
     func pesta(_ i: Int, _ t: String) -> some View { Button { pestana = i } label: { Text(t).fontWeight(pestana == i ? .semibold : .regular).foregroundColor(pestana == i ? AZUL : GRIS).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(pestana == i ? NARANJA : .clear).frame(height: 3) }.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(pestana == i ? .isSelected : []) }
@@ -206,8 +210,8 @@ struct Vista: View {
         let F = (1...12).map { final(A, $0, M.man) }, T = { (f: (MesDatos) -> Int) in F.map(f).reduce(0, +) }, falta = sinActa(A), san = T { $0.san }, gen = T { $0.gen }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Logo(alto: 86).padding(.trailing, 6)
-                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) guardada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "Sin guardar todavía. " + (M.destino.map { "El Word y el Excel irán a \($0.path)" } ?? "Al guardar podrás elegir dónde.")).font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2); if let c = A.cruce { Text(fuente(c)).font(.system(size: 12)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true) } }
+                Logo(alto: 78).padding(.trailing, 6)
+                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) guardada").font(.system(size: 25*ESC, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "Sin guardar todavía. " + (M.destino.map { "El Word y el Excel irán a \($0.path)" } ?? "Al guardar podrás elegir dónde.")).font(.system(size: 12*ESC)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2); if let c = A.cruce { Text(fuente(c)).font(.system(size: 12*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true) } }
                 Spacer(minLength: 10)
                 if M.word == nil { Button("Guardar Word y Excel") { M.generar() }.buttonStyle(Boton(lleno: true)) } else {
                 Button("Abrir Word") { if let u = M.word { NSWorkspace.shared.open(u) } }.buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction)
@@ -219,16 +223,16 @@ struct Vista: View {
             HStack(spacing: 0) {
                 cifra(T { $0.n }, "Servicios", "\(T { $0.t["E"] ?? 0 }) preventivos o eventos", primera: true); cifra(T { $0.horas }, "Horas de voluntarios", ""); cifra(san+gen, "Intervenciones", "\(san) sanitarias y \(gen) generales"); cifra(T { $0.inc }, "Incidencias de vehículos", "")
                 Button { pestana = 1 } label: { cifra(falta.count, "Guardias sin parte", falta.isEmpty ? "Todo al día" : "Ver cuáles", !falta.isEmpty) }.buttonStyle(.plain)
-            }.fixedSize(horizontal: false, vertical: true).padding(.top, 18).padding(.bottom, 10)
+            }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 12*ESC).padding(.leading, 20).padding(.trailing, 8).overlay(PANEL).padding(.top, 14).padding(.bottom, 8)
             HStack(spacing: 22) { pesta(0, "El año"); pesta(1, "Guardias sin parte" + (falta.isEmpty ? "" : " (\(falta.count))")); pesta(2, "Corregir datos") }
             LINEA.frame(height: 1)
             ScrollView { Group { switch pestana { case 0: anio(A, F); case 1: faltan(A); default: datos(A, F) } }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading) }
             if M.cambiado { LINEA.frame(height: 1); HStack { Text("Hay cambios sin pasar al Word").fontWeight(.semibold).foregroundColor(Color(0xa34a00)); Spacer(); Button("Volver a guardar") { M.generar() }.buttonStyle(Boton(lleno: true)) }.padding(.vertical, 10) }
-        }.padding(.horizontal, 24).padding(.top, 16).id(M.carpeta)
+        }.frame(maxWidth: 1480*ESC).padding(.horizontal, 24).padding(.top, 16).frame(maxWidth: .infinity).id(M.carpeta)
     }
     func fuente(_ c: Cruce) -> String { !c.conPartes ? "Solo con el histórico: \(plural(c.servicios, "servicio", "servicios"))." : "Histórico: \(plural(c.servicios, "servicio", "servicios")). De los partes, \(c.comunes) ya estaban en él y no se repiten; \(c.soloPartes == 1 ? "se añade 1 que faltaba" : "se añaden \(c.soloPartes) que faltaban")." }
-    func titulo(_ t: String) -> some View { Text(t).font(.system(size: 16, weight: .semibold)) }
-    func leyenda(_ t: String, _ c: Color, _ hueco: Bool = false) -> some View { HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(hueco ? .white : c).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(c, lineWidth: 3)).frame(width: 13, height: 13); Text(t) } }
+    func titulo(_ t: String) -> some View { Text(t).font(.system(size: 16*ESC, weight: .semibold)) }
+    func leyenda(_ t: String, _ c: Color, _ hueco: Bool = false) -> some View { HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(hueco ? .white : c).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(c, lineWidth: 3)).frame(width: 13*ESC, height: 13*ESC); Text(t) } }
     func anio(_ A: Analisis, _ F: [MesDatos]) -> some View {
         let v = F.map { medida == 0 ? $0.n : medida == 1 ? $0.horas : $0.san + $0.gen }, mx = Double(max(1, v.max() ?? 1))
         let q = Dictionary(grouping: A.intervenciones, by: \.cat).mapValues(\.count).sorted { ($0.value, $1.key) > ($1.value, $0.key) }, m2 = Double(q.first?.value ?? 1)
@@ -238,14 +242,14 @@ struct Vista: View {
             HStack(alignment: .top, spacing: 34) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack { titulo(["Servicios", "Horas", "Intervenciones"][medida] + " por mes"); Spacer(); Picker("Qué mostrar por meses", selection: $medida) { Text("Servicios").tag(0); Text("Horas").tag(1); Text("Intervenciones").tag(2) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
-                    HStack(alignment: .bottom, spacing: 8) { ForEach(0..<12, id: \.self) { i in VStack(spacing: 3) { Text(v[i] > 0 ? miles(v[i]) : " "); UnevenBar().fill(AZUL2).frame(maxWidth: 34).frame(height: 118*Double(v[i])/mx); LINEA.frame(height: 1).padding(.horizontal, -4); Text(MES[i+1].prefix(3)).foregroundColor(GRIS) }.font(.system(size: 12)).frame(maxWidth: .infinity).contentShape(Rectangle())
-                        .help("\(MES[i+1])\n\(F[i].n) servicios, \(miles(F[i].horas)) horas\n\(F[i].san) intervenciones sanitarias y \(F[i].gen) generales") } }.frame(height: 170, alignment: .bottom)
+                    HStack(alignment: .bottom, spacing: 8) { ForEach(0..<12, id: \.self) { i in VStack(spacing: 3) { Text(v[i] > 0 ? miles(v[i]) : " "); UnevenBar().fill(AZUL2).frame(maxWidth: 34*ESC).frame(height: 118*ESC*Double(v[i])/mx); LINEA.frame(height: 1).padding(.horizontal, -4); Text(MES[i+1].prefix(3)).foregroundColor(GRIS) }.font(.system(size: 12*ESC)).frame(maxWidth: .infinity).contentShape(Rectangle())
+                        .help("\(MES[i+1])\n\(F[i].n) servicios, \(miles(F[i].horas)) horas\n\(F[i].san) intervenciones sanitarias y \(F[i].gen) generales") } }.frame(height: 170*ESC, alignment: .bottom)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
                     titulo("Motivos de las intervenciones").frame(minHeight: 24)
                     if q.isEmpty { Text("No constan motivos en los partes.") }
-                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) { ForEach(q, id: \.key) { k, n in GridRow { Text(k); HStack(spacing: 7) { UnevenBar(lado: true).fill(AZUL2).frame(width: max(2, 130*Double(n)/m2), height: 14); Text("\(n)") } } } }.font(.system(size: 13))
-                    if let e = A.extra, case let n = e.reduce(0, { $0 + $1.san + $1.gen }), n > 0 { Text(n == 1 ? "Hay 1 más en el histórico, sin motivo." : "Hay \(n) más en el histórico, sin motivo.").font(.system(size: 12)).foregroundColor(GRIS) }
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6*ESC) { ForEach(q, id: \.key) { k, n in GridRow { Text(k); HStack(spacing: 7) { UnevenBar(lado: true).fill(AZUL2).frame(width: max(2, (ancho ? 240 : 130)*ESC*Double(n)/m2), height: 14*ESC); Text("\(n)").fixedSize() }.fixedSize() } } }.font(.system(size: 13*ESC))
+                    if let e = A.extra, case let n = e.reduce(0, { $0 + $1.san + $1.gen }), n > 0 { Text(n == 1 ? "Hay 1 más en el histórico, sin motivo." : "Hay \(n) más en el histórico, sin motivo.").font(.system(size: 12*ESC)).foregroundColor(GRIS) }
                 }.fixedSize(horizontal: true, vertical: false)
             }.padding(.top, 6)
         }
@@ -256,17 +260,19 @@ struct Vista: View {
     func faltan(_ A: Analisis) -> some View {
         let G = sinActa(A)
         return VStack(alignment: .leading, spacing: 10) {
+            if G.isEmpty && A.cruce?.conPartes != false { HStack(spacing: 10) { Image(systemName: "checkmark.circle").font(.system(size: 24*ESC)); Text("Todo al día").font(.system(size: 17*ESC, weight: .semibold)) }.foregroundColor(AZUL) }
             Text(A.cruce != nil ? textoFaltan(A, G) : (G.isEmpty ? "Todas las guardias detectadas tienen su parte de actividad." : "De estas guardias hay algún parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Por eso cuentan como servicio, pero con 0 horas.") + " Si de una guardia no hay ningún papel en la carpeta, no puede aparecer aquí.").fixedSize(horizontal: false, vertical: true)
             ForEach(1...12, id: \.self) { m in let g = sinActa(A, m)
-                if !g.isEmpty { LINEA.frame(height: 1); HStack(alignment: .top, spacing: 0) { Text("\(MES[m]) (\(g.count))").font(.system(size: 15, weight: .semibold)).frame(width: 150, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 8) { ForEach(Array(g.enumerated()), id: \.offset) { _, s in VStack(alignment: .leading, spacing: 1) { Text("Día \(s.dia ?? 0): \(NOMBRE[s.clase]!.lowercased())"); Text("Consta en " + s.origen.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")).font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled) } } } } } }
+                if !g.isEmpty { LINEA.frame(height: 1); HStack(alignment: .top, spacing: 0) { Text("\(MES[m]) (\(g.count))").font(.system(size: 15*ESC, weight: .semibold)).frame(width: 150*ESC, alignment: .leading)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250*ESC), spacing: 20, alignment: .topLeading)], alignment: .leading, spacing: 10) { ForEach(Array(g.enumerated()), id: \.offset) { _, s in VStack(alignment: .leading, spacing: 1) { Text("Día \(s.dia ?? 0): \(NOMBRE[s.clase]!.lowercased())"); Text("Consta en " + s.origen.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")).font(.system(size: 12*ESC)).foregroundColor(GRIS).textSelection(.enabled) } } } } } }
         }
     }
     func datos(_ A: Analisis, _ F: [MesDatos]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("La hoja «A revisar» del Excel tiene \(A.avisos.count) avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y guarda la memoria; si la dejas vacía, se usa la \(A.cruce == nil ? "de los partes" : "calculada"), en gris.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 4) {
-                        GridRow { Text("Mes").gridColumnAlignment(.leading); ForEach(["Mañana","Tarde","Mañ.+tarde","Noche","Eventos","Servicios","Horas","Volunt.","Sanit.","General.","Incid.","Sin parte"], id: \.self) { Text($0) } }.font(.caption.bold())
+            (ancho ? AnyLayout(HStackLayout(alignment: .top, spacing: 48)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))) {
+            Grid(alignment: .trailing, horizontalSpacing: 10*ESC, verticalSpacing: 5*ESC) {
+                        GridRow { Text("Mes").gridColumnAlignment(.leading); ForEach(["Mañana","Tarde","Mañ.+tarde","Noche","Eventos","Servicios","Horas","Volunt.","Sanit.","General.","Incid.","Sin parte"], id: \.self) { Text($0) } }.font(.system(size: 11*ESC, weight: .semibold))
                         ForEach(1...12, id: \.self) { m in let c = calcular(A, m)
                             GridRow {
                                 Text(MES[m]).foregroundColor(F[m-1].vacio ? .red : .primary)
@@ -276,11 +282,11 @@ struct Vista: View {
                                 Text("\(sinActa(A, m).count)").foregroundColor(sinActa(A, m).isEmpty ? .secondary : .red)
                             } }
                         GridRow { Text("Total"); ForEach(ORDEN, id: \.self) { k in Text("\(F.map { $0.t[k] ?? 0 }.reduce(0,+))") }; Text("\(F.map(\.n).reduce(0,+))"); Text(miles(F.map(\.horas).reduce(0,+))); Text(""); Text("\(F.map(\.san).reduce(0,+))"); Text("\(F.map(\.gen).reduce(0,+))"); Text("\(F.map(\.inc).reduce(0,+))"); Text("\(sinActa(A).count)") }.bold()
-                    }
-                    HStack { Text("Totales de \(String(A.anio-1)) para comparar (opcional):").font(.callout)
-                        ForEach([("Servicios", \Anterior.servicios), ("Horas", \Anterior.horas), ("Sanit.", \Anterior.san), ("General.", \Anterior.gen), ("Incid.", \Anterior.inc)], id: \.0) { n, k in Text(n).font(.caption); Casilla(calc: A.cruce?.anterior?[keyPath: k] ?? 0, v: ant(k)) } }
-                    HStack { Text("Texto propio en «Servicios destacados» de").font(.callout); Picker("", selection: $mesTexto) { ForEach(1...12, id: \.self) { Text(MES[$0]).tag($0) } }.labelsHidden().frame(width: 130) }
-                    TextEditor(text: texto).font(.body).frame(height: 80).overlay(RoundedRectangle(cornerRadius: 5).stroke(.secondary.opacity(0.4)))
+                    }.fixedSize()
+                    VStack(alignment: .leading, spacing: 10) { Text("Totales de \(String(A.anio-1)) para comparar (opcional)").font(.system(size: 13*ESC))
+                        HStack(spacing: 12) { ForEach([("Servicios", \Anterior.servicios), ("Horas", \Anterior.horas), ("Sanit.", \Anterior.san), ("General.", \Anterior.gen), ("Incid.", \Anterior.inc)], id: \.0) { n, k in VStack(alignment: .leading, spacing: 3) { Text(n).font(.system(size: 12*ESC)).foregroundColor(GRIS); Casilla(calc: A.cruce?.anterior?[keyPath: k] ?? 0, v: ant(k)) } } }
+                    HStack { Text("Texto propio en «Servicios destacados» de").font(.system(size: 13*ESC)); Picker("", selection: $mesTexto) { ForEach(1...12, id: \.self) { Text(MES[$0]).tag($0) } }.labelsHidden().frame(width: 130*ESC) }.padding(.top, 8)
+                    TextEditor(text: texto).font(.system(size: 13*ESC)).frame(height: (ancho ? 180 : 80)*ESC).overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(0xc3cde0))) } }
         }
     }
 }
@@ -288,15 +294,15 @@ struct UnevenBar: Shape { var lado = false      // redondeada solo en el extremo
     func path(in r: CGRect) -> Path { let k = min(4, r.width/2, r.height); guard k > 0 else { return Path() }
         var p = Path(roundedRect: r, cornerRadius: k); p.addRect(lado ? CGRect(x: r.minX, y: r.minY, width: r.width-k, height: r.height) : CGRect(x: r.minX, y: r.minY+k, width: r.width, height: r.height-k)); return p } }
 struct Principal: App {
-    var body: some Scene { WindowGroup("Memoria Protección Civil Guadarrama") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
+    var body: some Scene { WindowGroup("PC Administración") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
 }
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let arg = CommandLine.arguments, H = arg.firstIndex(of: "--historico").flatMap { try? leerHistorico(Data(contentsOf: URL(fileURLWithPath: arg[$0+1])), "historico.xlsx") }, A = combinar(analizar(c) { _ in }, H)
     let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
-    for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640)] {
-        let M = Modelo(); M.hist = n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; if n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx") }; M.carpeta = c }
+    for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640), ("g1", 1728, 1080), ("g2", 1728, 1080), ("g3", 1728, 1080), ("g6", 1728, 1080), ("x1", 2560, 1410), ("x6", 2560, 1410)] {
+        let k = n.last!, G = n.hasPrefix("g") || n.hasPrefix("x"); let M = Modelo(); M.hist = (G && k == "6") || n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" || (G && k == "6") ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; if (G && k != "6") || n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx") }; M.carpeta = c }
         if n.hasPrefix("c") { Cerrojo.uno.paso = n == "c2" ? .danada : .bloqueada; Cerrojo.uno.conClave = true }
-        let v = NSHostingView(rootView: n == "c3" ? AnyView(Contrasena(quitar: false, cerrar: {})) : n == "m8" || n == "m9" ? AnyView(Ajustes(cerrar: {}, seguro: n == "m9")) : AnyView(Vista(M: M, suelta: n != "c1" && n != "c2", pestana: n == "m2" ? 1 : n == "m3" ? 2 : 0))); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
+        let v = NSHostingView(rootView: n == "c3" ? AnyView(Contrasena(quitar: false, cerrar: {})) : n == "m8" || n == "m9" ? AnyView(Ajustes(cerrar: {}, seguro: n == "m9")) : AnyView(Vista(M: M, suelta: n != "c1" && n != "c2", pestana: k == "2" && !n.hasPrefix("c") ? 1 : k == "3" && !n.hasPrefix("c") ? 2 : 0))); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = v; v.frame = NSRect(x: 0, y: 0, width: w, height: h); v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(n).png")) } }
     exit(0)
@@ -318,6 +324,6 @@ struct Principal: App {
         } else if a.contains("--actualizar") {       // busca e instala sin ventana
             Task { @MainActor in let u = Actualizador(); await u.buscar(); print(VERSION, u.paso, u.nueva?.version ?? "-"); if u.paso == .hay { await u.instalar(); print(u.paso) }; exit(0) }
             RunLoop.main.run()
-        } else { Principal.main() }
+        } else { renombrar(); Principal.main() }
     }
 }

@@ -76,35 +76,40 @@ final class Descarga: NSObject, URLSessionDownloadDelegate, @unchecked Sendable 
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e { fin(.failure(e)) } }
 }
 
+/// La aplicación se llamaba «Memoria Protección Civil» hasta la 1.2.5: al actualizar conserva aquel nombre de archivo, así que se cambia al abrirla
+func renombrar() { let fm = FileManager.default, a = Bundle.main.bundleURL, d = a.deletingLastPathComponent(), n = d.appendingPathComponent("PC Administración.app")
+    guard a.lastPathComponent.precomposedStringWithCanonicalMapping == "Memoria Protección Civil.app", !a.path.contains("/AppTranslocation/"), !a.path.hasPrefix("/Volumes/"), fm.isWritableFile(atPath: d.path), !fm.fileExists(atPath: n.path), (try? fm.moveItem(at: a, to: n)) != nil else { return }
+    let t = Process(); t.executableURL = URL(fileURLWithPath: "/bin/sh"); t.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; open \"$2\"", "sh", "\(ProcessInfo.processInfo.processIdentifier)", n.path]
+    do { try t.run() } catch { try? fm.moveItem(at: n, to: a); return }; exit(0) }
 /// Borra la versión anterior que quedó en la carpeta temporal tras actualizar
 func limpiarRestos() { let fm = FileManager.default, t = fm.temporaryDirectory
     for d in (try? fm.contentsOfDirectory(at: t, includingPropertiesForKeys: nil)) ?? [] where d.lastPathComponent.hasPrefix("memoria-") && fm.fileExists(atPath: d.appendingPathComponent("anterior.app").path) { try? fm.removeItem(at: d) } }
 struct ListaNotas: View { let notas: [Nota]
     var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16) { ForEach(notas) { n in VStack(alignment: .leading, spacing: 5) {
-        HStack { Text("Versión \(n.version)").font(.headline); Text(n.fecha.split(separator: "-").reversed().joined(separator: "/")).foregroundColor(.secondary); if n.version == VERSION { Text("instalada").font(.caption).foregroundColor(.secondary) } }
+        HStack { Text("Versión \(n.version)").font(.system(size: 13*ESC, weight: .semibold)); Text(n.fecha.split(separator: "-").reversed().joined(separator: "/")).foregroundColor(.secondary); if n.version == VERSION { Text("instalada").font(.system(size: 12*ESC)).foregroundColor(.secondary) } }
         ForEach(n.cambios, id: \.self) { Text("• " + $0).fixedSize(horizontal: false, vertical: true) } } } }.frame(maxWidth: .infinity, alignment: .leading) } } }
-struct Pie: View { @ObservedObject var C = Cerrojo.uno
+struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno
     @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false; @State private var verAjustes = false
     var body: some View {
         HStack(spacing: 10) {
-            Text("Versión \(VERSION)").foregroundColor(GRIS)
+            Text("PC Administración").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
             Spacer()
             if C.conClave && C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 14).disabled(C.ocupada) }
             Button("Ajustes") { verAjustes = true }.padding(.trailing, 14).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)
             Button("Notas de parche") { verNotas = true; Task { await U.refrescarNotas() } }
             Button("Buscar actualizaciones") { verNueva = true; Task { await U.buscar() } }.padding(.leading, 14)
-        }.buttonStyle(.plain).font(.system(size: 13)).foregroundColor(AZUL).padding(.horizontal, 24).padding(.vertical, 9).overlay(alignment: .top) { LINEA.frame(height: 1) }
+        }.buttonStyle(.plain).font(.system(size: 13*ESC)).foregroundColor(AZUL).padding(.horizontal, 24).padding(.vertical, 9).overlay(alignment: .top) { LINEA.frame(height: 1) }
         .onAppear { limpiarRestos() }
         .task { if await U.hayAlAbrir() { while verNotas || verAjustes { try? await Task.sleep(nanoseconds: 500_000_000) }; verNueva = true } }
         .sheet(isPresented: $verAjustes) { Ajustes { verAjustes = false } }
-        .sheet(isPresented: $verNotas) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64); Text("Notas de parche").font(.title2.bold()); ListaNotas(notas: U.notas); HStack { Spacer(); Button("Cerrar") { verNotas = false }.keyboardShortcut(.cancelAction) } }.padding(20).frame(width: 520, height: 420) }
+        .sheet(isPresented: $verNotas) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64); Text("Notas de parche").font(.system(size: 17*ESC, weight: .bold)); ListaNotas(notas: U.notas); HStack { Spacer(); Button("Cerrar") { verNotas = false }.keyboardShortcut(.cancelAction) } }.padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (420)*ESC) }
         .sheet(isPresented: $verNueva) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64)
             switch U.paso {
-            case .nada, .buscando: Text("Buscando actualizaciones…").font(.title2.bold()); ProgressView()
-            case .alDia: Text("Tienes la última versión").font(.title2.bold()); Text("La \(VERSION) es la más reciente publicada.")
-            case .error(let t): Text("No se ha podido actualizar").font(.title2.bold()); Text(t).fixedSize(horizontal: false, vertical: true)
+            case .nada, .buscando: Text("Buscando actualizaciones…").font(.system(size: 17*ESC, weight: .bold)); ProgressView()
+            case .alDia: Text("Tienes la última versión").font(.system(size: 17*ESC, weight: .bold)); Text("La \(VERSION) es la más reciente publicada.")
+            case .error(let t): Text("No se ha podido actualizar").font(.system(size: 17*ESC, weight: .bold)); Text(t).fixedSize(horizontal: false, vertical: true)
             case .hay, .descargando, .instalando:
-                Text("Hay una versión nueva: \(U.nueva?.version ?? "")").font(.title2.bold()); Text("Tienes la \(VERSION). Al instalarla, la aplicación se cerrará y se volverá a abrir sola.").foregroundColor(.secondary)
+                Text("Hay una versión nueva: \(U.nueva?.version ?? "")").font(.system(size: 17*ESC, weight: .bold)); Text("Tienes la \(VERSION). Al instalarla, la aplicación se cerrará y se volverá a abrir sola.").foregroundColor(.secondary)
                 ListaNotas(notas: U.notas.filter { esMayor($0.version, VERSION) })
                 if U.paso == .descargando { ProgressView(value: U.avance); Text("Descargando… \(Int(U.avance*100)) %") }
                 if U.paso == .instalando { ProgressView(); Text("Instalando…") }
@@ -112,6 +117,6 @@ struct Pie: View { @ObservedObject var C = Cerrojo.uno
             Spacer(minLength: 0)
             HStack { Spacer(); Button(U.paso == .hay ? "Recordármelo más tarde" : "Cerrar") { verNueva = false }.keyboardShortcut(.cancelAction).disabled(U.paso == .descargando || U.paso == .instalando)
                 if U.paso == .hay { Button("Instalar ahora") { Task { await U.instalar() } }.keyboardShortcut(.defaultAction) } }
-        }.padding(20).frame(width: 520, height: U.nueva == nil ? 190 : 420) }
+        }.padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (U.nueva == nil ? 190 : 420)*ESC) }
     }
 }

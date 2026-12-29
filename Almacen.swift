@@ -70,20 +70,20 @@ struct Ajustes: View { @ObservedObject var C = Cerrojo.uno; var cerrar: () -> Vo
         VStack(alignment: .leading, spacing: 12) {
             Logo(alto: 64)
             if !seguro {
-                Text("Ajustes").font(.title2.bold())
-                Text("Carpetas guardadas").font(.headline)
+                Text("Ajustes").font(.system(size: 17*ESC, weight: .bold))
+                Text("Carpetas guardadas").font(.system(size: 13*ESC, weight: .semibold))
                 Text(n == 0 ? "No hay ninguna carpeta guardada en la aplicación." : "\(plural(n, "carpeta ocupa", "carpetas ocupan")) \(ByteCountFormatter.string(fromByteCount: Almacen.ocupa(), countStyle: .file)). Puedes quitarlas de una en una desde la pantalla de inicio.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-                Text("Contraseña").font(.headline).padding(.top, 6)
+                Text("Contraseña").font(.system(size: 13*ESC, weight: .semibold)).padding(.top, 6)
                 Text(C.conClave ? "La aplicación pide la contraseña al abrirse. Sin ella no se pueden leer ni cambiar los partes y el histórico guardados." : "Lo guardado va cifrado y la aplicación detecta si se cambia desde fuera. Con una contraseña, además, nadie más puede abrirlo.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
                 HStack { Button(C.conClave ? "Cambiar contraseña…" : "Poner contraseña…") { sinClave = false; clave = true }.buttonStyle(Boton()); if C.conClave { Button("Quitar contraseña…") { sinClave = true; clave = true }.buttonStyle(Boton()) } }.disabled(C.ocupada)
-                Text("Desinstalar").font(.headline).padding(.top, 6)
+                Text("Desinstalar").font(.system(size: 13*ESC, weight: .semibold)).padding(.top, 6)
                 Text("Quita la aplicación de este Mac junto con todo lo que tiene guardado dentro.").foregroundColor(GRIS)
                 Button("Desinstalar la aplicación…") { seguro = true }.buttonStyle(Boton(rojo: true))
             } else {
-                Text("¿Desinstalar y borrar todo?").font(.title2.bold())
-                Text("Se borrará y no se podrá recuperar:").font(.headline)
+                Text("¿Desinstalar y borrar todo?").font(.system(size: 17*ESC, weight: .bold))
+                Text("Se borrará y no se podrá recuperar:").font(.system(size: 13*ESC, weight: .semibold))
                 Text("• La aplicación.\n• Las copias de las carpetas guardadas dentro (\(n)) y el histórico.\n• Las cifras y los textos corregidos a mano.\n• Los ajustes y archivos temporales.").fixedSize(horizontal: false, vertical: true)
-                Text("Se queda como está:").font(.headline)
+                Text("Se queda como está:").font(.system(size: 13*ESC, weight: .semibold))
                 Text("• Tus carpetas originales de partes.\n• Los Word y Excel que hayas guardado y el Excel del histórico.\n• El instalador, si aún lo tienes en Descargas.").fixedSize(horizontal: false, vertical: true)
                 if !error.isEmpty { Text(error).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true) }
             }
@@ -91,5 +91,5 @@ struct Ajustes: View { @ObservedObject var C = Cerrojo.uno; var cerrar: () -> Vo
             HStack { Spacer()
                 if seguro { Button("Cancelar") { seguro = false; error = "" }.buttonStyle(Boton()).keyboardShortcut(.cancelAction); Button("Desinstalar y borrar todo") { do { try desinstalar() } catch let e { error = e.localizedDescription } }.buttonStyle(Boton(rojo: true)) }
                 else { Button("Cerrar", action: cerrar).buttonStyle(Boton(lleno: true)).keyboardShortcut(.cancelAction) } }
-        }.padding(20).frame(width: 520, height: 520).background(Color.white).foregroundColor(TINTA)
+        }.padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (520)*ESC).background(Color.white).foregroundColor(TINTA)
         .sheet(isPresented: $clave) { [sinClave] in Contrasena(quitar: sinClave) { clave = false } } } }

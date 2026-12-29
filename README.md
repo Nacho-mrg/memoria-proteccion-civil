@@ -1,8 +1,8 @@
 <p align="center"><img src="recursos/logo-app.png" width="260" alt="Protección Civil Guadarrama"></p>
 
-# Memoria Protección Civil
+# PC Administración
 
-Aplicación para Mac y Windows que crea la memoria anual de la agrupación en Word a partir de los partes en PDF. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento.
+Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación en Word a partir de los partes en PDF. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento.
 
 Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a GitHub para mirar si hay una versión nueva.
 
@@ -14,8 +14,8 @@ Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. 
 
 | Sistema | Archivo |
 | --- | --- |
-| Mac (macOS 13 o posterior) | [Descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Mac.dmg) |
-| Windows (64 bits) | [Descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Windows.exe) |
+| Mac (macOS 13 o posterior) | [Descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Administracion-Mac.dmg) |
+| Windows (64 bits) | [Descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/PC-Administracion-Windows.exe) |
 
 ## Instalar
 
@@ -39,6 +39,8 @@ La aplicación no lleva firma de desarrollador de pago, así que el sistema avis
 3. Si hay que cambiar una cifra, escríbela en «Corregir datos».
 4. Pulsa «Guardar Word y Excel». La memoria y un Excel de control se guardan al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
 5. Mira la hoja «A revisar» del Excel, que recoge lo que no se ha podido leer con seguridad. Si después corriges algo, pulsa «Volver a guardar».
+
+En pantalla completa todo crece en proporción. En Windows se pone y se quita con F11.
 
 ![Pantalla de inicio](capturas/inicio.png)
 
@@ -107,6 +109,8 @@ Al abrirse, la aplicación mira si hay una versión nueva. Si la hay, enseña lo
 
 Al instalarla, la aplicación se cierra y se vuelve a abrir sola. El aviso automático funciona desde la 1.2.3; antes hay que pulsar el botón. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
 
+**En Windows, la 1.2.5 no detecta la 1.2.5.1**, porque solo compara los tres primeros números. Descarga el `.exe` de arriba e instálalo encima: lo guardado se conserva. Las demás versiones se actualizan solas.
+
 En Mac, las versiones 1.2.0 y 1.2.1 pueden quedarse en «Instalando» al actualizar. La versión nueva ya está instalada: pulsa Opción + Comando + Esc, fuerza la salida de la aplicación y se abrirá sola. Está corregido desde la 1.2.2.
 
 Cada versión va firmada y la aplicación rechaza cualquier descarga que no coincida con esa firma. Los cambios de cada una están en «Notas de parche» y en [Releases](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases).
@@ -127,6 +131,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `Caja.swift` | Cifrado de lo guardado y contraseña (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
+| `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
 | `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
@@ -145,7 +150,7 @@ La aplicación aparece en la carpeta superior. Para probar la de Windows hace fa
 
 ```bash
 mkdir -p windows/app
-cp windows/*.js windows/*.html windows/*.css windows/app/
+cp windows/*.js windows/*.html windows/*.css windows/*.ico windows/app/
 cp -R recursos windows/app/
 cd windows
 npm install

@@ -52,8 +52,8 @@ function pintar() {
   const T = $('tabla'); T.replaceChildren(); const h = T.insertRow(); for (const c of CAB) { const x = document.createElement('th'); x.textContent = c; h.append(x); }
   for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = T.insertRow(); f.insertCell().textContent = MES[m];
     CAMPOS.forEach((k, j) => { if (j === 5) f.insertCell().style.fontWeight = '600'; f.insertCell().append(casilla(c.t[k] ?? c[k], man.meses[m]?.[k], v => pon(m, k, v), `${MES[m]}, ${CAB[j < 5 ? j + 1 : j + 2]}`)); }); const n = sinActa(A, m).length, x = f.insertCell(); x.textContent = n; x.className = n ? 'e' : 'g'; }
-  T.insertRow().style.fontWeight = '600'; const a = $('ant'); a.replaceChildren(`Totales de ${A.anio - 1} para comparar (opcional):`);
-  for (const [n, k] of [['Servicios', 'servicios'], ['Horas', 'horas'], ['Sanit.', 'san'], ['General.', 'gen'], ['Incid.', 'inc']]) a.append(n, casilla(A.cruce?.anterior?.[k] ?? '–', man.anterior?.[k], v => { const o = { ...man.anterior, [k]: v }; if (v === undefined) delete o[k]; if (vacio(o)) delete man.anterior; else man.anterior = o; }, `${n} de ${A.anio - 1}`));
+  T.insertRow().style.fontWeight = '600'; const a = $('ant'); a.replaceChildren(el('span', `Totales de ${A.anio - 1} para comparar (opcional)`));
+  for (const [n, k] of [['Servicios', 'servicios'], ['Horas', 'horas'], ['Sanit.', 'san'], ['General.', 'gen'], ['Incid.', 'inc']]) a.append(el('label', n, casilla(A.cruce?.anterior?.[k] ?? '–', man.anterior?.[k], v => { const o = { ...man.anterior, [k]: v }; if (v === undefined) delete o[k]; if (vacio(o)) delete man.anterior; else man.anterior = o; }, `${n} de ${A.anio - 1}`)));
   $('mes').replaceChildren(...MES.slice(1).map((x, i) => new Option(x, i + 1))); $('mes').onchange = () => { $('texto').value = man.meses[$('mes').value]?.texto ?? ''; }; $('mes').onchange(); cuadrante(); faltan(); cambia('ano'); totales(); estado();
 }
 const COL = s => s.clase === 'E' ? 'c-e' : s.sinParte ? 'c-f' : 'c-g', MED = [['n', 'Servicios'], ['horas', 'Horas'], ['int', 'Intervenciones']]; let medida = 'n', vista = 'ano';
@@ -80,6 +80,7 @@ function panel(F) {
 }
 function faltan() {
   const G = sinActa(A); $('ftxt').textContent = A.cruce ? (!A.cruce.conPartes ? 'Esta memoria sale solo del histórico. Para saber de qué guardias falta el parte, mete la carpeta del año.' : (G.length ? 'Estas guardias no tienen parte de actividad en la carpeta. Si están en el histórico, sus horas sí se cuentan.' : 'Todas las guardias tienen su parte de actividad en la carpeta.') + ' Los meses de los que no hay ningún parte no se miran.') : (G.length ? 'De estas guardias hay algún parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Por eso cuentan como servicio, pero con 0 horas.' : 'Todas las guardias detectadas tienen su parte de actividad.') + ' Si de una guardia no hay ningún papel en la carpeta, no puede aparecer aquí.';
+  $('fbien').hidden = !!G.length || (A.cruce && !A.cruce.conPartes);
   $('flista').replaceChildren(...MES.flatMap((n, m) => { const g = m ? sinActa(A, m) : []; return g.length ? [el('h3', `${n} (${g.length})`), el('ul', '', ...g.map(s => el('li', '', `Día ${s.dia}: ${NOMBRE[s.clase].toLowerCase()}`, el('small', 'Consta en ' + s.origen.map(o => o.split('/').pop()).join(', ')))))] : []; }));
 }
 function totales() {

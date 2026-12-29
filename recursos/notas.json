@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.2.5.1",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "La aplicación pasa a llamarse «PC Administración». Lo que tenías guardado se conserva.",
+   "Pantalla completa: todo crece en proporción y se coloca centrado, sin líneas estiradas ni letra pequeña. En Windows se pone y se quita con F11.",
+   "Icono nuevo en Windows, nítido en todos los tamaños.",
+   "Detalles de la interfaz: listas y totales en paneles, tablas más claras y mejor aprovechamiento del espacio en «Corregir datos» y «Guardias sin parte»."
+  ]
+ },
+ {
   "version": "1.2.5",
   "fecha": "2026-12-29",
   "cambios": [

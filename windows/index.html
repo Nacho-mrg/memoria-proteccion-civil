@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Memoria Protección Civil Guadarrama</title>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>PC Administración</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; script-src 'self' file: 'wasm-unsafe-eval'; worker-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' file: data: blob:">
 <link rel="stylesheet" href="estilo.css"></head><body>
 <section id="bloqueo" hidden><img class="logo" alt="Protección Civil Guadarrama"><h1 id="bt"></h1><p id="bp" class="g"></p>
@@ -26,12 +26,12 @@
    <div class="dos"><div><div class="cab"><h2 id="tm"></h2><div class="seg" id="medida" role="group" aria-label="Qué mostrar por meses"></div></div><div id="meses"></div></div>
    <div><div class="cab"><h2>Motivos de las intervenciones</h2></div><div id="motivos"></div><p id="mas" class="g"></p></div></div>
   </div>
-  <div id="v-falta" role="tabpanel" hidden><p id="ftxt"></p><div id="flista"></div></div>
-  <div id="v-datos" role="tabpanel" hidden><p class="g" id="info"></p><table id="tabla"></table><div class="f b" id="ant"></div><div class="f b"><label for="mes">Texto propio en «Servicios destacados» de</label><select id="mes"></select></div><textarea id="texto" aria-label="Texto propio del mes"></textarea></div>
+  <div id="v-falta" role="tabpanel" hidden><div id="fbien" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M7.5 12.4l3 3 6-6.4"/></svg><b>Todo al día</b></div><p id="ftxt"></p><div id="flista"></div></div>
+  <div id="v-datos" role="tabpanel" hidden><p class="g" id="info"></p><div class="dd"><table id="tabla"></table><div><div class="f b" id="ant"></div><div class="f b"><label for="mes">Texto propio en «Servicios destacados» de</label><select id="mes"></select></div><textarea id="texto" aria-label="Texto propio del mes"></textarea></div></div></div>
  </div>
  <div class="f barra" id="cambios" hidden><span class="s">Hay cambios sin pasar al Word</span><button id="rehacer" class="p">Volver a guardar</button></div>
 </section>
-<footer class="f"><span id="ver"></span><span class="s"></span><button id="blo" hidden>Bloquear</button><button id="aju">Ajustes</button><button id="not">Notas de parche</button><button id="bus">Buscar actualizaciones</button></footer>
+<footer class="f"><b>PC Administración</b><span id="ver"></span><span class="s"></span><button id="blo" hidden>Bloquear</button><button id="aju">Ajustes</button><button id="not">Notas de parche</button><button id="bus">Buscar actualizaciones</button></footer>
 <div id="globo" hidden></div>
 <dialog id="dn" aria-labelledby="dnt"><img class="logo" alt=""><h2 id="dnt">Notas de parche</h2><div class="lista" id="ln"></div><div class="f"><button id="dnc" class="p">Cerrar</button></div></dialog>
 <dialog id="da" aria-labelledby="dat"><img class="logo" alt=""><h2 id="dat"></h2><p id="dap" class="g"></p><div class="lista" id="la"></div><progress id="dag" max="1" hidden></progress><div class="f"><button id="dac">Cerrar</button><button id="dai" class="p" hidden>Instalar ahora</button></div></dialog>

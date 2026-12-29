@@ -131,28 +131,28 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State var clave = "
             case .danada: titulo("No se puede abrir lo que hay guardado"); nota("El archivo con la llave falta, está dañado o se ha modificado desde fuera."); Button("Borrar lo guardado y empezar de cero…") { olvido = true }.buttonStyle(Boton(rojo: true))
             default:
                 titulo("Escribe la contraseña")
-                HStack(spacing: 10) { SecureField("Contraseña", text: $clave).textFieldStyle(.roundedBorder).frame(width: 260).focused($foco).onSubmit(entrar); Button("Entrar", action: entrar).buttonStyle(Boton(lleno: true)).disabled(clave.isEmpty || mirando) }.font(.system(size: 15))
+                HStack(spacing: 10) { SecureField("Contraseña", text: $clave).textFieldStyle(.roundedBorder).frame(width: 260).focused($foco).onSubmit(entrar); Button("Entrar", action: entrar).buttonStyle(Boton(lleno: true)).disabled(clave.isEmpty || mirando) }.font(.system(size: 15*ESC))
                 Button("He olvidado la contraseña") { olvido = true }.buttonStyle(.plain).foregroundColor(AZUL).padding(.top, 4)
             }
             Text(error.isEmpty ? " " : error).foregroundColor(ROJO)
         }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).onAppear { foco = true }
         .alert("¿Borrar lo guardado y empezar de cero?", isPresented: $olvido) { Button("Borrar todo", role: .destructive) { Task { error = await C.vaciar() ?? ""; clave = "" } }; Button("Cancelar", role: .cancel) {} } message: { Text("La contraseña no se puede recuperar. Se borran las copias de los partes, el histórico y las cifras corregidas a mano. Tus carpetas originales, tu Excel y las memorias ya guardadas no se tocan.") } }
-    func titulo(_ t: String) -> some View { Text(t).font(.system(size: 24, weight: .semibold)).foregroundColor(AZUL).multilineTextAlignment(.center) }
-    func nota(_ t: String) -> some View { Text(t).font(.system(size: 14)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480).fixedSize(horizontal: false, vertical: true) }
+    func titulo(_ t: String) -> some View { Text(t).font(.system(size: 24*ESC, weight: .semibold)).foregroundColor(AZUL).multilineTextAlignment(.center) }
+    func nota(_ t: String) -> some View { Text(t).font(.system(size: 14*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480).fixedSize(horizontal: false, vertical: true) }
     func entrar() { guard !clave.isEmpty, !mirando else { return }; mirando = true; let c = clave; Task { let ok = await C.abrir(c); mirando = false; error = ok ? "" : "La contraseña no es correcta."; clave = ""; if !ok { foco = true } } } }
 
 struct Contrasena: View { @ObservedObject var C = Cerrojo.uno; var quitar: Bool; var cerrar: () -> Void
     @State private var actual = ""; @State private var a = ""; @State private var b = ""; @State private var error = ""; @State private var espera = false
     var body: some View { let hay = C.conClave
         VStack(alignment: .leading, spacing: 12) {
-            Logo(alto: 64); Text(quitar ? "Quitar la contraseña" : hay ? "Cambiar la contraseña" : "Poner una contraseña").font(.title2.bold())
+            Logo(alto: 64); Text(quitar ? "Quitar la contraseña" : hay ? "Cambiar la contraseña" : "Poner una contraseña").font(.system(size: 17*ESC, weight: .bold))
             Text(quitar ? "La aplicación se abrirá sin preguntar. Los archivos seguirán cifrados, pero la clave quedará guardada en este Mac." : "Se pedirá cada vez que se abra la aplicación. Apúntala en un sitio seguro: si se olvida, no se puede recuperar y habrá que volver a meter las carpetas y el histórico.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
             if hay { SecureField("Contraseña actual", text: $actual) }
             if !quitar { SecureField("Contraseña nueva (al menos \(Caja.MINIMO) caracteres)", text: $a); SecureField("Repite la contraseña nueva", text: $b) }
             if !error.isEmpty { Text(error).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 0)
             HStack { if espera { ProgressView().controlSize(.small); Text("Volviendo a cifrar los archivos…").foregroundColor(GRIS) }; Spacer(); Button("Cancelar", action: cerrar).buttonStyle(Boton()).keyboardShortcut(.cancelAction); Button(quitar ? "Quitar" : "Guardar", action: guarda).buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction) }.disabled(espera)
-        }.textFieldStyle(.roundedBorder).padding(20).frame(width: 520, height: 370).background(Color.white).foregroundColor(TINTA).interactiveDismissDisabled(espera) }
+        }.textFieldStyle(.roundedBorder).padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (370)*ESC).background(Color.white).foregroundColor(TINTA).interactiveDismissDisabled(espera) }
     func guarda() {
         if !quitar { if a.count < Caja.MINIMO { error = "La contraseña nueva tiene que tener al menos \(Caja.MINIMO) caracteres."; return }; if a != b { error = "Las dos contraseñas nuevas no coinciden."; return } }
         error = ""; espera = true; let n = quitar ? nil : a; Task { let e = await C.poner(n, actual: actual); espera = false; if let e { error = e } else { cerrar() } } } }

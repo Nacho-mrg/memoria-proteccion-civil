@@ -4,6 +4,8 @@ const REC = path.join(__dirname, 'recursos');
 const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio') } : null;
 let win, ocr;
+// los datos siguen en la carpeta de siempre, aunque la aplicación haya cambiado de nombre en la 1.2.5.1
+if (path.basename(app.getPath('userData')) === 'PC Administracion') app.setPath('userData', path.join(app.getPath('appData'), 'Memoria Proteccion Civil'));
 
 function pdfs(dir) {
   const o = [];
@@ -61,7 +63,7 @@ ipcMain.handle('guardar', async (_, destino, anio, word, excel, man, sinCarpeta)
 ipcMain.handle('abrir', (_, p) => shell.openPath(p));
 ipcMain.handle('mostrar', (_, p) => shell.showItemInFolder(p));
 // carpetas guardadas dentro de la aplicación (en Mac, Almacen.swift)
-const VERSION = require('../package.json').version;
+const VERSION = JSON.parse(fs.readFileSync(path.join(REC, 'notas.json'), 'utf8'))[0].version;      // la de package.json no admite cuatro números
 const borra = d => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 ipcMain.handle('guardadas', () => consola ? { fichas: [], alteradas: 0 } : { fichas: caja().guardadas(), alteradas: caja().alteradas().length });
 ipcMain.handle('guardaCopia', (_, c, anio, nPDF, analisis) => {     // si esa misma carpeta ya estaba guardada, la sustituye
@@ -102,7 +104,7 @@ ipcMain.handle('desinstalar', async () => {
 });
 // actualizaciones: solo vale lo firmado con la clave de publicación
 const CONF = leerJSON(path.join(REC, 'actualizaciones.json')) || {};
-const esMayor = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const esMayor = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const urlDe = (f, v) => process.env.MEMORIA_ACTUALIZACIONES ? process.env.MEMORIA_ACTUALIZACIONES + '/' + encodeURIComponent(f) : `https://github.com/${CONF.repo}/releases/${v ? `download/v${v}` : 'latest/download'}/${encodeURIComponent(f)}`;
 class Fallo extends Error {}
 async function pide(u, s) { let r; try { r = await net.fetch(u, { cache: 'no-store', signal: s }); } catch { throw new Fallo('No se ha podido conectar. Comprueba la conexión a internet.'); }
@@ -139,8 +141,12 @@ app.whenReady().then(() => {
   if (!primera) return;
   try { for (const d of fs.readdirSync(app.getPath('temp'))) if (d.startsWith('memoria-') && fs.existsSync(path.join(app.getPath('temp'), d, 'instalador.exe')) && Date.now() - fs.statSync(path.join(app.getPath('temp'), d)).mtimeMs > 36e5) fs.rmSync(path.join(app.getPath('temp'), d), { recursive: true, force: true }); } catch {}      // instaladores ya usados
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-  win = new BrowserWindow({ width: 1080, height: 860, minWidth: 940, minHeight: 640, show: !consola, title: 'Memoria Protección Civil Guadarrama', icon: path.join(REC, 'logo.png'),
+  win = new BrowserWindow({ width: 1080, height: 860, minWidth: 940, minHeight: 640, show: !consola, title: 'PC Administración', icon: path.join(__dirname, 'icono.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  // en ventanas grandes todo crece en proporción, en vez de quedarse pequeño en medio de la pantalla
+  const escala = () => { const [w, h] = win.getContentSize(); win.webContents.setZoomFactor(Math.round(100 * Math.min(1.8, Math.max(1, Math.min(w / 1400, h / 1000)))) / 100); };
+  win.on('resize', escala); win.webContents.on('did-finish-load', escala);
+  win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && (i.key === 'F11' || (i.key === 'Escape' && win.isFullScreen()))) { if (i.key === 'F11') e.preventDefault(); win.setFullScreen(i.key === 'F11' && !win.isFullScreen()); } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   if (consola) win.webContents.on('console-message', e => { if (e.level === 'error') console.log('ERROR', e.message); });
