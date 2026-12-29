@@ -118,3 +118,10 @@ Hacen falta permiso en este repositorio y la clave privada de publicación, que 
 ## Privacidad
 
 Los partes contienen datos personales y de salud. No subas a este repositorio partes, memorias ni archivos Excel, tampoco como ejemplo en una incidencia.
+
+## Versión anterior (1.2.0)
+
+Para probar las actualizaciones: instala esta versión y pulsa «Buscar actualizaciones». Para el uso normal, descarga la última versión desde el principio de esta página.
+
+- **Windows (64 bits):** [descargar la 1.2.0 (.exe)](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/download/v1.2.0/Memoria-Proteccion-Civil-Windows.exe)
+- **Mac (macOS 13 o posterior):** [descargar la 1.2.0 (.dmg)](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/download/v1.2.0/Memoria-Proteccion-Civil-Mac.dmg)
