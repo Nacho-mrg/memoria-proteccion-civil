@@ -1,0 +1,32 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Memoria Protección Civil Guadarrama</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: blob: data:; script-src 'self' file: 'wasm-unsafe-eval'; worker-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' file: data: blob:">
+<link rel="stylesheet" href="estilo.css"></head><body>
+<main id="inicio"><div id="hueco">
+ <img class="logo" alt="Protección Civil Guadarrama">
+ <h1 id="tit">Arrastra aquí la carpeta del año</h1>
+ <p id="sub">Vale con los partes ordenados por meses o todos sueltos. La memoria en Word aparece al lado de la carpeta.</p>
+ <div id="marcha" hidden><div id="riel"><i id="nivel"></i></div><span id="pct"></span></div>
+ <button id="elegir" class="p">Elegir carpeta…</button><p id="err" role="alert" hidden></p>
+</div></main>
+<section id="res" hidden>
+ <header><img class="logo" alt="Protección Civil Guadarrama"><div class="s"><h1 id="creada"></h1><div id="ruta"></div></div><button id="bw" class="p">Abrir Word</button><button id="bx">Abrir Excel</button><button id="bv">Ver en la carpeta</button><button id="otra">Otra carpeta…</button></header>
+ <p id="err2" role="alert" hidden></p>
+ <div id="cifras"></div>
+ <nav role="tablist" aria-label="Vistas"><button role="tab" data-v="ano">El año</button><button role="tab" data-v="falta">Guardias sin parte <span id="nf"></span></button><button role="tab" data-v="datos">Corregir datos</button></nav>
+ <div id="zona">
+  <div id="v-ano" role="tabpanel">
+   <div class="cab"><h2>Cuadrante</h2><ul class="ley"><li><i class="c-g"></i>Guardia</li><li><i class="c-e"></i>Preventivo o evento</li><li><i class="c-f"></i>Guardia sin parte</li></ul></div>
+   <div id="cuad"></div><p id="dia" aria-live="polite"></p>
+   <div class="dos"><div><div class="cab"><h2 id="tm"></h2><div class="seg" id="medida" role="group" aria-label="Qué mostrar por meses"></div></div><div id="meses"></div></div>
+   <div><div class="cab"><h2>Motivos de las intervenciones</h2></div><div id="motivos"></div></div></div>
+  </div>
+  <div id="v-falta" role="tabpanel" hidden><p id="ftxt"></p><div id="flista"></div></div>
+  <div id="v-datos" role="tabpanel" hidden><p class="g" id="info"></p><table id="tabla"></table><div class="f b" id="ant"></div><div class="f b"><label for="mes">Texto propio en «Servicios destacados» de</label><select id="mes"></select></div><textarea id="texto" aria-label="Texto propio del mes"></textarea></div>
+ </div>
+ <div class="f barra" id="cambios" hidden><span class="s">Hay cambios sin pasar al Word</span><button id="rehacer" class="p">Volver a crear la memoria</button></div>
+</section>
+<footer class="f"><span id="ver"></span><span class="s"></span><button id="not">Notas de parche</button><button id="bus">Buscar actualizaciones</button></footer>
+<div id="globo" hidden></div>
+<dialog id="dn" aria-labelledby="dnt"><img class="logo" alt=""><h2 id="dnt">Notas de parche</h2><div class="lista" id="ln"></div><div class="f"><button id="dnc" class="p">Cerrar</button></div></dialog>
+<dialog id="da" aria-labelledby="dat"><img class="logo" alt=""><h2 id="dat"></h2><p id="dap" class="g"></p><div class="lista" id="la"></div><progress id="dag" max="1" hidden></progress><div class="f"><button id="dac">Cerrar</button><button id="dai" class="p" hidden>Descargar e instalar</button></div></dialog>
+<script type="module" src="app.js"></script></body></html>

@@ -1,0 +1,58 @@
+{
+ "name": "memoria-proteccion-civil",
+ "productName": "Memoria Proteccion Civil",
+ "version": "1.2.1",
+ "description": "Genera la memoria anual a partir de los partes en PDF",
+ "author": "Protección Civil Guadarrama",
+ "main": "app/main.js",
+ "dependencies": {
+  "pdfjs-dist": "6.5.438",
+  "tesseract.js": "7.0.0",
+  "@tesseract.js-data/spa": "1.0.0"
+ },
+ "devDependencies": {
+  "electron": "45.8.2",
+  "electron-builder": "26.18.0"
+ },
+ "scripts": {
+  "instalador": "electron-builder --win nsis --x64"
+ },
+ "build": {
+  "appId": "es.guadarrama.proteccioncivil.memoria",
+  "productName": "Memoria Proteccion Civil",
+  "asar": false,
+  "npmRebuild": false,
+  "electronLanguages": [
+   "es",
+   "en-US"
+  ],
+  "publish": null,
+  "files": [
+   "app/**/*",
+   "package.json",
+   "!**/*.map",
+   "!node_modules/pdfjs-dist/{legacy,web,types,image_decoders}/**",
+   "!node_modules/pdfjs-dist/build/*.min.mjs",
+   "!node_modules/pdfjs-dist/build/pdf.sandbox.mjs",
+   "!node_modules/@napi-rs/**",
+   "!node_modules/@tesseract.js-data/spa/4.0.0/**",
+   "!node_modules/tesseract.js/dist/**"
+  ],
+  "win": {
+   "target": "nsis",
+   "icon": "icono.png"
+  },
+  "nsis": {
+   "oneClick": false,
+   "perMachine": false,
+   "allowToChangeInstallationDirectory": true,
+   "createDesktopShortcut": true,
+   "createStartMenuShortcut": true,
+   "language": "3082",
+   "installerLanguages": [
+    "es_ES"
+   ],
+   "artifactName": "Instalar Memoria Proteccion Civil (Windows).exe"
+  }
+ }
+}

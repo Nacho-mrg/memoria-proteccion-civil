@@ -1,0 +1,31 @@
+[
+ {
+  "version": "1.2.1",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Interfaz nueva, más visual: el año entero en un cuadrante, con las guardias, los eventos y las guardias sin parte de cada día.",
+   "Gráficos de servicios, horas e intervenciones por mes y de los motivos de las intervenciones.",
+   "Las guardias sin parte de actividad tienen su propia pestaña, con el día y el archivo en el que constan.",
+   "Ya no hace falta ordenar los partes en carpetas por meses: también vale una carpeta con todos sueltos.",
+   "Los partes asistenciales se leen por año, mes y número de parte, aunque haya más de 31 en un mes.",
+   "Después de actualizar, la aplicación borra los restos de la versión anterior."
+  ]
+ },
+ {
+  "version": "1.2.0",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Botón «Buscar actualizaciones»: descarga e instala la versión nueva desde la propia aplicación.",
+   "Apartado «Notas de parche» con los cambios de cada versión.",
+   "El panel muestra cuántas guardias no tienen hecho el parte de actividad de voluntarios, por meses y con sus fechas.",
+   "La aplicación ya no trae datos de 2025 y 2026 puestos de serie: todo sale de los partes o de lo que escribas en la ventana."
+  ]
+ },
+ {
+  "version": "1.0.0",
+  "fecha": "2026-12-28",
+  "cambios": [
+   "Primera versión: crea la memoria en Word y el Excel de control a partir de la carpeta de partes del año, en Mac y Windows."
+  ]
+ }
+]

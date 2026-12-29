@@ -1,0 +1,246 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+let GUARDADO = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Memoria PC Guadarrama")
+func cargarManual(_ anio: Int) -> Manual {
+    for u in [GUARDADO.appendingPathComponent("datos_\(anio).json"), RECURSOS.appendingPathComponent("datos_\(anio).json")] {
+        if let d = try? Data(contentsOf: u), let m = try? JSONDecoder().decode(Manual.self, from: d) { return m } }
+    return Manual()
+}
+func guardarManual(_ m: Manual, _ anio: Int) {
+    try? FileManager.default.createDirectory(at: GUARDADO, withIntermediateDirectories: true)
+    try? JSONEncoder().encode(m).write(to: GUARDADO.appendingPathComponent("datos_\(anio).json"))
+}
+/// Nunca pisa un archivo: añade (2), (3)…
+func libre(_ dir: URL, _ base: String, _ ext: String) -> URL {
+    var u = dir.appendingPathComponent("\(base).\(ext)"), n = 2
+    while FileManager.default.fileExists(atPath: u.path) { u = dir.appendingPathComponent("\(base) (\(n)).\(ext)"); n += 1 }
+    return u
+}
+
+final class Modelo: ObservableObject {
+    @Published var carpeta: URL?
+    @Published var A: Analisis?
+    @Published var man = Manual()
+    @Published var avance = 0.0
+    @Published var ocupado = false
+    @Published var error = ""
+    @Published var word: URL?
+    @Published var excel: URL?
+    var cambiado: Bool { usado != man }
+    private var usado = Manual()
+    func abrir(_ u: URL) {
+        var dir: ObjCBool = false
+        guard !ocupado else { return }
+        guard FileManager.default.fileExists(atPath: u.path, isDirectory: &dir), dir.boolValue else { error = "Eso no es una carpeta. Arrastra la carpeta del año con los partes dentro."; return }
+        carpeta = u; ocupado = true; avance = 0; error = ""; word = nil; excel = nil; A = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let a = analizar(u) { p in DispatchQueue.main.async { self.avance = p } }
+            DispatchQueue.main.async {
+                self.ocupado = false
+                if a.servicios.isEmpty && a.intervenciones.isEmpty { self.error = a.nPDF == 0 ? "No hay ningún PDF en esa carpeta (o macOS no ha dado permiso para leerla)." : "Hay \(a.nPDF) PDF, pero ninguno es un parte reconocible."; return }
+                self.A = a; self.man = cargarManual(a.anio); self.generar() } }
+    }
+    func generar() {
+        guard let A, let c = carpeta else { return }
+        let dir = c.deletingLastPathComponent(), w = generarWord(A, man, A.anio, carpeta: c), x = generarExcel(A, man)
+        func escribir(_ d: URL) throws {
+            let uw = libre(d, "Memoria \(A.anio)", "docx"), ux = libre(d, "Control de datos \(A.anio)", "xlsx")
+            try w.write(to: uw); try x.write(to: ux); word = uw; excel = ux }
+        do { try escribir(dir) } catch {
+            let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = "No se puede guardar junto a la carpeta. Elige dónde guardar la memoria."; p.prompt = "Guardar aquí"
+            guard p.runModal() == .OK, let d = p.url else { self.error = "La memoria no se ha guardado."; return }
+            do { try escribir(d) } catch { self.error = "No se ha podido guardar: \(error.localizedDescription)"; return } }
+        guardarManual(man, A.anio); usado = man; error = ""
+    }
+}
+
+/// Guardias de las que hay asistencial o revisión de vehículo, pero no parte de actividad
+func sinActa(_ A: Analisis, _ m: Int? = nil) -> [Servicio] { A.servicios.filter { $0.sinParte && $0.clase != "E" && (m == nil || $0.mes == m) } }
+func textoSinActa(_ n: Int) -> String { n == 0 ? "Todas las guardias detectadas tienen su parte de actividad" : n == 1 ? "1 guardia sin parte de actividad de voluntarios" : "\(n) guardias sin parte de actividad de voluntarios" }
+func lineaSinActa(_ s: Servicio) -> String { "\(String(format: "%02d/%02d", s.dia ?? 0, s.mes)) · \(NOMBRE[s.clase] ?? "") · consta en \(s.origen.joined(separator: ", "))" }
+// let NOTA_SIN_ACTA = "Se detectan porque ese día hay un parte asistencial o una revisión de vehículo. Si de una guardia no hay ningún papel en la carpeta, no puede aparecer aquí."
+struct Casilla: View {
+    let calc: Int; @Binding var v: Int?; @State private var t = ""
+    var body: some View {
+        TextField("\(calc)", text: $t).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 56).foregroundColor(.orange)
+            .onAppear { t = v.map(String.init) ?? "" }
+            .onChange(of: t) { n in let c = n.filter(\.isNumber); if c != n { t = c }; v = Int(c) }
+    }
+}
+extension Color { init(_ h: Int) { self.init(red: Double(h >> 16 & 255)/255, green: Double(h >> 8 & 255)/255, blue: Double(h & 255)/255) } }
+let AZUL = Color(0x1a3f94), AZUL2 = AZUL, NARANJA = Color(0xf7901e), FALTA = NARANJA, EVENTO = Color(0x5f8fe0), TINTA = Color(0x1c2433), GRIS = Color(0x5b6475), HIELO = Color(0xf2f4f8), LINEA = Color(0xdfe3ea), ROJO = Color(0xb3261e)
+struct Logo: View { var alto: CGFloat; var body: some View { if let i = NSImage(contentsOf: RECURSOS.appendingPathComponent("logo-app.png")) { Image(nsImage: i).resizable().interpolation(.high).scaledToFit().frame(height: alto).accessibilityLabel("Protección Civil Guadarrama") } } }
+struct Boton: ButtonStyle { var lleno = false; @Environment(\.isEnabled) var activo
+    func makeBody(configuration c: Configuration) -> some View { c.label.padding(.horizontal, 14).padding(.vertical, 7).foregroundColor(lleno ? .white : AZUL)
+        .background(RoundedRectangle(cornerRadius: 7).fill(lleno ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(lleno ? AZUL : Color(0x9fb0cf))).opacity(!activo ? 0.5 : c.isPressed ? 0.75 : 1).contentShape(Rectangle()) } }
+func plural(_ n: Int, _ u: String, _ v: String) -> String { "\(n) \(n == 1 ? u : v)" }
+func describe(_ s: Servicio) -> String { "\(s.titulo.isEmpty ? NOMBRE[s.clase]! : s.titulo): " + (s.sinParte ? "falta el parte de actividad" : "\(plural(s.gente, "voluntario", "voluntarios")), \(fmt(s.horas)) horas") }
+
+struct Cuadrante: View { let A: Analisis; @State private var sel = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) { Color.clear.frame(width: 84, height: 16); ForEach(1...31, id: \.self) { Text("\($0)").font(.system(size: 11)).foregroundColor(GRIS).frame(maxWidth: .infinity) } }
+            ForEach(1...12, id: \.self) { m in fila(m) }
+            Text(sel.isEmpty ? "Pulsa un día para ver sus servicios." : sel).frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading).padding(.top, 8).textSelection(.enabled)
+        } }
+    func fila(_ m: Int) -> some View {
+        let S = A.servicios.filter { $0.mes == m }, nd = Calendar(identifier: .gregorian).range(of: .day, in: .month, for: DateComponents(calendar: Calendar(identifier: .gregorian), year: A.anio, month: m, day: 1).date!)!.count
+        return HStack(spacing: 2) { Text(MES[m]).font(.system(size: 13)).foregroundColor(S.isEmpty ? GRIS : TINTA).frame(width: 84, alignment: .leading)
+            ForEach(1...31, id: \.self) { d in celda(m, d, S.filter { $0.dia == d }).opacity(d > nd ? 0 : 1) } } }
+    @ViewBuilder func celda(_ m: Int, _ d: Int, _ s: [Servicio]) -> some View {
+        let f = RoundedRectangle(cornerRadius: 3)
+        if s.isEmpty { f.fill(HIELO).frame(maxWidth: .infinity).frame(height: 21) } else {
+            let falta = s.contains { $0.sinParte }, t = "\(d) de \(MES[m].lowercased())\n" + s.map(describe).joined(separator: "\n")
+            Button { sel = sel == t ? "" : t } label: {
+                f.fill(falta ? .white : s.contains { $0.clase == "E" } ? EVENTO : AZUL2).overlay(f.strokeBorder(falta ? FALTA : .clear, lineWidth: 3))
+                    .overlay(Text(s.count > 1 ? "\(s.count)" : "").font(.system(size: 11, weight: .semibold)).foregroundColor(falta ? TINTA : s.contains { $0.clase == "E" } ? Color(0x0b1c42) : .white))
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(sel == t ? TINTA : .clear, lineWidth: 2.5).padding(-2)).frame(maxWidth: .infinity).frame(height: 21).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(t).accessibilityLabel(t) } }
+}
+struct Vista: View {
+    @StateObject var M = Modelo(); @State private var encima = false; @State private var mesTexto = 1; @State var pestana = 0; @State private var medida = 0
+    func campo(_ m: Int, _ k: WritableKeyPath<MesManual, Int?>) -> Binding<Int?> {
+        Binding(get: { M.man.meses["\(m)"]?[keyPath: k] }, set: { var x = M.man.meses["\(m)"] ?? MesManual(); x[keyPath: k] = $0; M.man.meses["\(m)"] = x == MesManual() ? nil : x }) }
+    func ant(_ k: WritableKeyPath<Anterior, Int?>) -> Binding<Int?> {
+        Binding(get: { M.man.anterior?[keyPath: k] }, set: { var x = M.man.anterior ?? Anterior(); x[keyPath: k] = $0; M.man.anterior = x == Anterior() ? nil : x }) }
+    var texto: Binding<String> { Binding(get: { M.man.meses["\(mesTexto)"]?.texto ?? "" }, set: { var x = M.man.meses["\(mesTexto)"] ?? MesManual(); x.texto = $0.isEmpty ? nil : $0; M.man.meses["\(mesTexto)"] = x == MesManual() ? nil : x }) }
+    var body: some View {
+        VStack(spacing: 0) {
+            if let A = M.A { resultado(A) } else { inicio }
+            Pie()
+        }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
+        .onDrop(of: [.fileURL], isTargeted: $encima) { p in
+            _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { M.abrir(u) } } }; return true }
+        .onOpenURL { M.abrir($0) }
+    }
+    var inicio: some View {
+        VStack(spacing: 12) {
+            Logo(alto: 290).padding(.bottom, 14)
+            Text(M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28, weight: .semibold)).foregroundColor(AZUL)
+            if M.ocupado {
+                HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320, height: 6); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44, alignment: .leading) }.padding(.top, 6)
+            } else {
+                Text("Vale con los partes ordenados por meses o todos sueltos. La memoria en Word aparece al lado de la carpeta.").font(.system(size: 15)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480)
+                Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)).font(.system(size: 15)).padding(.top, 8)
+            }
+            if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO) }
+        }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).padding(28)
+    }
+    func elegir() { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.prompt = "Usar esta carpeta"; if p.runModal() == .OK, let u = p.url { M.abrir(u) } }
+    func cifra(_ n: Int, _ t: String, _ p: String, _ alerta: Bool = false, primera: Bool = false) -> some View {
+        HStack(spacing: 0) {
+            if !primera { (alerta ? NARANJA : LINEA).frame(width: alerta ? 4 : 1).padding(.trailing, 16) }
+            VStack(alignment: .leading, spacing: 1) { Text(miles(n)).font(.system(size: 30, weight: .semibold)).foregroundColor(alerta ? Color(0xa85400) : AZUL); Text(t); Text(p.isEmpty ? " " : p).font(.system(size: 12)).underline(alerta).foregroundColor(alerta ? AZUL : GRIS) }.lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+        }.frame(maxWidth: .infinity).contentShape(Rectangle()) }
+    func pesta(_ i: Int, _ t: String) -> some View { Button { pestana = i } label: { Text(t).fontWeight(pestana == i ? .semibold : .regular).foregroundColor(pestana == i ? AZUL : GRIS).padding(.vertical, 9).overlay(alignment: .bottom) { Rectangle().fill(pestana == i ? NARANJA : .clear).frame(height: 3) }.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(pestana == i ? .isSelected : []) }
+    func resultado(_ A: Analisis) -> some View {
+        let F = (1...12).map { final(A, $0, M.man) }, T = { (f: (MesDatos) -> Int) in F.map(f).reduce(0, +) }, falta = sinActa(A), san = T { $0.san }, gen = T { $0.gen }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Logo(alto: 86).padding(.trailing, 6)
+                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) creada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "").font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2) }
+                Spacer(minLength: 10)
+                Button("Abrir Word") { if let u = M.word { NSWorkspace.shared.open(u) } }.buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction).disabled(M.word == nil)
+                Button("Abrir Excel") { if let u = M.excel { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.excel == nil)
+                Button("Ver en Finder") { if let u = M.word { NSWorkspace.shared.activateFileViewerSelecting([u]) } }.buttonStyle(Boton()).disabled(M.word == nil)
+                Button("Otra carpeta…") { M.A = nil }.buttonStyle(Boton())
+            }.fixedSize(horizontal: false, vertical: true)
+            if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).padding(.top, 8) }
+            HStack(spacing: 0) {
+                cifra(T { $0.n }, "Servicios", "\(T { $0.t["E"] ?? 0 }) preventivos o eventos", primera: true); cifra(T { $0.horas }, "Horas de voluntarios", ""); cifra(san+gen, "Intervenciones", "\(san) sanitarias y \(gen) generales"); cifra(T { $0.inc }, "Incidencias de vehículos", "")
+                Button { pestana = 1 } label: { cifra(falta.count, "Guardias sin parte", falta.isEmpty ? "Todo al día" : "Ver cuáles", !falta.isEmpty) }.buttonStyle(.plain)
+            }.fixedSize(horizontal: false, vertical: true).padding(.top, 18).padding(.bottom, 10)
+            HStack(spacing: 22) { pesta(0, "El año"); pesta(1, "Guardias sin parte" + (falta.isEmpty ? "" : " (\(falta.count))")); pesta(2, "Corregir datos") }
+            LINEA.frame(height: 1)
+            ScrollView { Group { switch pestana { case 0: anio(A, F); case 1: faltan(A); default: datos(A, F) } }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading) }
+            if M.cambiado { LINEA.frame(height: 1); HStack { Text("Hay cambios sin pasar al Word").fontWeight(.semibold).foregroundColor(Color(0xa34a00)); Spacer(); Button("Volver a crear la memoria") { M.generar() }.buttonStyle(Boton(lleno: true)) }.padding(.vertical, 10) }
+        }.padding(.horizontal, 24).padding(.top, 16).id(M.carpeta)
+    }
+    func titulo(_ t: String) -> some View { Text(t).font(.system(size: 16, weight: .semibold)) }
+    func leyenda(_ t: String, _ c: Color, _ hueco: Bool = false) -> some View { HStack(spacing: 6) { RoundedRectangle(cornerRadius: 3).fill(hueco ? .white : c).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(c, lineWidth: 3)).frame(width: 13, height: 13); Text(t) } }
+    func anio(_ A: Analisis, _ F: [MesDatos]) -> some View {
+        let v = F.map { medida == 0 ? $0.n : medida == 1 ? $0.horas : $0.san + $0.gen }, mx = Double(max(1, v.max() ?? 1))
+        let q = Dictionary(grouping: A.intervenciones, by: \.cat).mapValues(\.count).sorted { ($0.value, $1.key) > ($1.value, $0.key) }, m2 = Double(q.first?.value ?? 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) { titulo("Cuadrante"); Spacer(); leyenda("Guardia", AZUL2); leyenda("Preventivo o evento", EVENTO); leyenda("Guardia sin parte", FALTA, true) }
+            Cuadrante(A: A)
+            HStack(alignment: .top, spacing: 34) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack { titulo(["Servicios", "Horas", "Intervenciones"][medida] + " por mes"); Spacer(); Picker("Qué mostrar por meses", selection: $medida) { Text("Servicios").tag(0); Text("Horas").tag(1); Text("Intervenciones").tag(2) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
+                    HStack(alignment: .bottom, spacing: 8) { ForEach(0..<12, id: \.self) { i in VStack(spacing: 3) { Text(v[i] > 0 ? miles(v[i]) : " "); UnevenBar().fill(AZUL2).frame(maxWidth: 34).frame(height: 118*Double(v[i])/mx); LINEA.frame(height: 1).padding(.horizontal, -4); Text(MES[i+1].prefix(3)).foregroundColor(GRIS) }.font(.system(size: 12)).frame(maxWidth: .infinity).contentShape(Rectangle())
+                        .help("\(MES[i+1])\n\(F[i].n) servicios, \(miles(F[i].horas)) horas\n\(F[i].san) intervenciones sanitarias y \(F[i].gen) generales") } }.frame(height: 170, alignment: .bottom)
+                }.frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 10) {
+                    titulo("Motivos de las intervenciones").frame(minHeight: 24)
+                    if q.isEmpty { Text("No constan intervenciones en los partes.") }
+                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) { ForEach(q, id: \.key) { k, n in GridRow { Text(k); HStack(spacing: 7) { UnevenBar(lado: true).fill(AZUL2).frame(width: max(2, 130*Double(n)/m2), height: 14); Text("\(n)") } } } }.font(.system(size: 13))
+                }.fixedSize(horizontal: true, vertical: false)
+            }.padding(.top, 6)
+        }
+    }
+    func faltan(_ A: Analisis) -> some View {
+        let G = sinActa(A)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text((G.isEmpty ? "Todas las guardias detectadas tienen su parte de actividad." : "De estas guardias hay algún parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Por eso cuentan como servicio, pero con 0 horas.") + " Si de una guardia no hay ningún papel en la carpeta, no puede aparecer aquí.").fixedSize(horizontal: false, vertical: true)
+            ForEach(1...12, id: \.self) { m in let g = sinActa(A, m)
+                if !g.isEmpty { LINEA.frame(height: 1); HStack(alignment: .top, spacing: 0) { Text("\(MES[m]) (\(g.count))").font(.system(size: 15, weight: .semibold)).frame(width: 150, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 8) { ForEach(Array(g.enumerated()), id: \.offset) { _, s in VStack(alignment: .leading, spacing: 1) { Text("Día \(s.dia ?? 0): \(NOMBRE[s.clase]!.lowercased())"); Text("Consta en " + s.origen.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")).font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled) } } } } } }
+        }
+    }
+    func datos(_ A: Analisis, _ F: [MesDatos]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("La hoja «A revisar» del Excel tiene \(A.avisos.count) avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y vuelve a crear la memoria; si la dejas vacía, se usa la de los partes, en gris.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 4) {
+                        GridRow { Text("Mes").gridColumnAlignment(.leading); ForEach(["Mañana","Tarde","Mañ.+tarde","Noche","Eventos","Servicios","Horas","Volunt.","Sanit.","General.","Incid.","Sin parte"], id: \.self) { Text($0) } }.font(.caption.bold())
+                        ForEach(1...12, id: \.self) { m in let c = calcular(A, m)
+                            GridRow {
+                                Text(MES[m]).foregroundColor(F[m-1].vacio ? .red : .primary)
+                                Casilla(calc: c.t["M"] ?? 0, v: campo(m, \.M)); Casilla(calc: c.t["T"] ?? 0, v: campo(m, \.T)); Casilla(calc: c.t["D"] ?? 0, v: campo(m, \.D)); Casilla(calc: c.t["N"] ?? 0, v: campo(m, \.N)); Casilla(calc: c.t["E"] ?? 0, v: campo(m, \.E))
+                                Text("\(F[m-1].n)").bold()
+                                Group { Casilla(calc: c.horas, v: campo(m, \.horas)); Casilla(calc: c.vol, v: campo(m, \.vol)); Casilla(calc: c.san, v: campo(m, \.san)); Casilla(calc: c.gen, v: campo(m, \.gen)); Casilla(calc: c.inc, v: campo(m, \.inc)) }
+                                Text("\(sinActa(A, m).count)").foregroundColor(sinActa(A, m).isEmpty ? .secondary : .red)
+                            } }
+                        GridRow { Text("Total"); ForEach(ORDEN, id: \.self) { k in Text("\(F.map { $0.t[k] ?? 0 }.reduce(0,+))") }; Text("\(F.map(\.n).reduce(0,+))"); Text(miles(F.map(\.horas).reduce(0,+))); Text(""); Text("\(F.map(\.san).reduce(0,+))"); Text("\(F.map(\.gen).reduce(0,+))"); Text("\(F.map(\.inc).reduce(0,+))"); Text("\(sinActa(A).count)") }.bold()
+                    }
+                    HStack { Text("Totales de \(String(A.anio-1)) para comparar (opcional):").font(.callout)
+                        ForEach([("Servicios", \Anterior.servicios), ("Horas", \Anterior.horas), ("Sanit.", \Anterior.san), ("General.", \Anterior.gen), ("Incid.", \Anterior.inc)], id: \.0) { n, k in Text(n).font(.caption); Casilla(calc: 0, v: ant(k)) } }
+                    HStack { Text("Texto propio en «Servicios destacados» de").font(.callout); Picker("", selection: $mesTexto) { ForEach(1...12, id: \.self) { Text(MES[$0]).tag($0) } }.labelsHidden().frame(width: 130) }
+                    TextEditor(text: texto).font(.body).frame(height: 80).overlay(RoundedRectangle(cornerRadius: 5).stroke(.secondary.opacity(0.4)))
+        }
+    }
+}
+struct UnevenBar: Shape { var lado = false      // redondeada solo en el extremo del dato
+    func path(in r: CGRect) -> Path { let k = min(4, r.width/2, r.height); guard k > 0 else { return Path() }
+        var p = Path(roundedRect: r, cornerRadius: k); p.addRect(lado ? CGRect(x: r.minX, y: r.minY, width: r.width-k, height: r.height) : CGRect(x: r.minX, y: r.minY+k, width: r.width, height: r.height-k)); return p } }
+struct Principal: App {
+    var body: some Scene { WindowGroup("Memoria Protección Civil Guadarrama") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
+}
+@MainActor func fotos(_ c: URL, _ dir: String) {
+    let A = analizar(c) { _ in }
+    for (n, w, h) in [("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300)] {
+        let M = Modelo(); if n != "m0" { M.A = A; M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.carpeta = c }
+        let v = NSHostingView(rootView: Vista(M: M, pestana: n == "m2" ? 1 : n == "m3" ? 2 : 0)); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = v; v.frame = NSRect(x: 0, y: 0, width: w, height: h); v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(n).png")) } }
+    exit(0)
+}
+@main struct Arranque {
+    static func main() {
+        let a = CommandLine.arguments
+        if a.count >= 4, a[1] == "--consola" {       // para probar sin ventana
+            let r = analizar(URL(fileURLWithPath: a[2])), man = a.contains("--sin-manual") ? Manual() : cargarManual(r.anio), o = URL(fileURLWithPath: a[3])
+            print("año", r.anio, "pdf", r.nPDF, "avisos", r.avisos.count)
+            for m in 1...12 { let c = calcular(r, m), f = final(r, m, man); print(m, "calc n\(c.n) \(ORDEN.map { "\($0)\(c.t[$0] ?? 0)" }.joined(separator: " ")) h\(c.horas) v\(c.vol) s\(c.san) g\(c.gen) i\(c.inc) | final n\(f.n) h\(f.horas) s\(f.san) g\(f.gen) i\(f.inc)") }
+            print("sin acta \(sinActa(r).count)"); for s in sinActa(r) { print("SA", lineaSinActa(s)) }
+            try! generarWord(r, man, r.anio, carpeta: URL(fileURLWithPath: a[2])).write(to: o.appendingPathComponent("prueba.docx")); try! generarExcel(r, man).write(to: o.appendingPathComponent("prueba.xlsx"))
+        } else if a.count >= 4, a[1] == "--foto" {       // capturas de la ventana para revisar el diseño
+            Task { @MainActor in fotos(URL(fileURLWithPath: a[2]), a[3]) }; NSApplication.shared.setActivationPolicy(.prohibited); NSApplication.shared.run()
+        } else if a.contains("--actualizar") {       // busca e instala sin ventana
+            Task { @MainActor in let u = Actualizador(); await u.buscar(); print(VERSION, u.paso, u.nueva?.version ?? "-"); if u.paso == .hay { await u.instalar(); print(u.paso) }; exit(0) }
+            RunLoop.main.run()
+        } else { Principal.main() }
+    }
+}

@@ -1,15 +1,117 @@
+<p align="center"><img src="recursos/logo-app.png" width="260" alt="Protección Civil Guadarrama"></p>
+
 # Memoria Protección Civil
 
-Aplicación para Mac y Windows que crea la memoria anual en Word a partir de la carpeta de partes en PDF. Los partes no salen del ordenador.
+Aplicación para Mac y Windows que crea la memoria anual de la agrupación en Word a partir de los partes en PDF. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento.
 
-## Descargar la última versión
+Los partes se leen en tu ordenador y no se envían a ningún sitio.
 
-- **Mac** (macOS 13 o posterior): [descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Mac.dmg)
-- **Windows** (64 bits): [descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Windows.exe)
+![Panel con el cuadrante del año](capturas/panel.png)
 
-La aplicación no lleva firma de desarrollador, así que el sistema avisa la primera vez:
+*Las capturas están hechas con partes ficticios.*
 
-- **Windows:** «Más información» y «Ejecutar de todas formas».
-- **Mac:** Ajustes del Sistema, Privacidad y seguridad, «Abrir igualmente».
+## Descargar
 
-Desde la 1.2.0, las versiones nuevas se instalan con el botón «Buscar actualizaciones».
+| Sistema | Archivo |
+| --- | --- |
+| Mac (macOS 13 o posterior) | [Descargar .dmg](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Mac.dmg) |
+| Windows (64 bits) | [Descargar .exe](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases/latest/download/Memoria-Proteccion-Civil-Windows.exe) |
+
+## Instalar
+
+La aplicación no lleva firma de desarrollador de pago, así que el sistema avisa la primera vez que se abre.
+
+**Mac**
+
+1. Abre el `.dmg` y arrastra la aplicación a Aplicaciones.
+2. Ábrela. Cuando salga el aviso, ciérralo sin mover la aplicación a la papelera.
+3. Ve a Ajustes del Sistema, Privacidad y seguridad, y pulsa «Abrir igualmente».
+
+**Windows**
+
+1. Abre el `.exe`.
+2. Si aparece el aviso de Windows, pulsa «Más información» y después «Ejecutar de todas formas».
+
+## Usar
+
+1. Arrastra a la ventana la carpeta con los partes del año, o pulsa «Elegir carpeta…».
+2. Espera a que termine. La memoria en Word y un Excel de control aparecen al lado de la carpeta. Si ya había una memoria, no la sustituye: crea otra con un número.
+3. Repasa el panel y la hoja «A revisar» del Excel, que recoge lo que no se ha podido leer con seguridad.
+4. Si hay que cambiar una cifra, escríbela en «Corregir datos» y pulsa «Volver a crear la memoria».
+
+![Pantalla de inicio](capturas/inicio.png)
+
+### Qué partes lee
+
+- Partes de actividad de voluntarios.
+- Partes asistenciales.
+- Revisiones de vehículos.
+
+También lee partes escaneados, reconociendo el texto de la imagen.
+
+### Cómo tiene que estar la carpeta
+
+Los partes pueden estar repartidos en carpetas por meses o todos sueltos en una sola. Si están sueltos, el nombre del archivo ayuda a situarlos:
+
+| Parte | Nombre | Significado |
+| --- | --- | --- |
+| Actividad y vehículos | `20260314` | Año, mes y día |
+| Asistencial | `20260305` | Año, mes y número de parte dentro del mes |
+
+El día de un asistencial se toma de la fecha escrita dentro del parte. Usa una carpeta distinta para cada año.
+
+### Guardias sin parte
+
+El panel señala las guardias de las que hay un parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Si de una guardia no hay ningún papel en la carpeta, la aplicación no puede saber que existió.
+
+## Actualizar
+
+Pulsa «Buscar actualizaciones» en la parte inferior de la ventana. Si hay una versión nueva, la aplicación enseña los cambios, la descarga, la instala y se vuelve a abrir. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
+
+Cada versión va firmada y la aplicación rechaza cualquier descarga que no coincida con esa firma. Los cambios de cada una están en «Notas de parche» y en [Releases](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases).
+
+## Código
+
+| Archivo | Contenido |
+| --- | --- |
+| `Lector.swift` | Lectura de los partes y recuento (Mac) |
+| `Memoria.swift` | Creación del Word y del Excel (Mac) |
+| `App.swift` | Ventana de la aplicación (Mac) |
+| `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
+| `windows/` | La misma aplicación para Windows, hecha con Electron |
+| `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
+| `compilar.sh` | Compila la aplicación de Mac |
+| `publicar.sh` | Crea los instaladores, los firma y publica una versión |
+
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+
+### Compilar
+
+En un Mac con las herramientas de Xcode:
+
+```bash
+./compilar.sh
+```
+
+La aplicación aparece en la carpeta superior. Para probar la de Windows hace falta Node.js:
+
+```bash
+mkdir -p windows/app
+cp windows/*.js windows/*.html windows/*.css windows/app/
+cp -R recursos windows/app/
+cd windows
+npm install
+npx electron .
+```
+
+### Publicar una versión
+
+```bash
+./publicar.sh 1.2.2 "Primer cambio" "Segundo cambio"
+```
+
+Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.
+
+## Privacidad
+
+Los partes contienen datos personales y de salud. No subas a este repositorio partes, memorias ni archivos Excel, tampoco como ejemplo en una incidencia.

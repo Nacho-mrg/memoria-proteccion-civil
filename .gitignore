@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+dist/
+publicacion/
+privado/
+*.pem
+*.pdf
+*.docx
+*.xlsx
+datos_*.json
+*.app
+windows/app/

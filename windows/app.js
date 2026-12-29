@@ -1,0 +1,91 @@
+import { analizar, MES, NOMBRE, gente, fmt, totalHoras } from './lector.js';
+import { calcular, final, generarWord, generarExcel, aPNG, miles, ORDEN } from './memoria.js';
+const $ = i => document.getElementById(i), R = {}; let carpeta, A, man, usado, hecho = {}, ocupado = false;
+const CAMPOS = ['M', 'T', 'D', 'N', 'E', 'horas', 'vol', 'san', 'gen', 'inc'], CAB = ['Mes', 'Mañana', 'Tarde', 'Mañ.+tarde', 'Noche', 'Eventos', 'Servicios', 'Horas', 'Volunt.', 'Sanit.', 'General.', 'Incid.', 'Sin parte'];
+// guardias de las que hay asistencial o revisión de vehículo, pero no parte de actividad
+const sinActa = (A, m) => A.servicios.filter(s => s.sinParte && s.clase !== 'E' && (m == null || s.mes === m)), d2 = n => String(n).padStart(2, '0');
+const lineaSinActa = s => `${d2(s.dia ?? 0)}/${d2(s.mes)} · ${NOMBRE[s.clase]} · consta en ${s.origen.join(', ')}`, el = (t, x, ...h) => { const e = document.createElement(t); if (x !== '') e.textContent = x; e.append(...h); return e; };
+const vacio = o => !o || Object.values(o).every(v => v == null || v === '');
+async function recursos(c) { for (const n of ['logo', 'marca', 'foto']) R[n] = new Uint8Array(await pc.recurso(n + '.png')); const p = await pc.portada(c).catch(() => null); if (p) try { R.foto = await aPNG(new Uint8Array(p)); } catch {} }
+function ver(res) { $('inicio').hidden = res; $('res').hidden = !res; }
+function cargando(si, p = 0) { ocupado = si; $('marcha').hidden = !si; $('nivel').style.width = 100 * p + '%'; $('pct').textContent = `${Math.floor(p * 100)} %`; $('elegir').hidden = si; $('sub').hidden = si; $('tit').textContent = si ? 'Leyendo los partes…' : 'Arrastra aquí la carpeta del año'; }
+const fallo = (i, t) => { $(i).textContent = t; $(i).hidden = !t; };
+async function abrir(c) {
+  if (ocupado || !c) return; ver(false); fallo('err', ''); fallo('err2', ''); hecho = {}; cargando(true);
+  try { const a = await analizar(c, p => cargando(true, p));
+    if (!a.servicios.length && !a.intervenciones.length) throw new Error(a.nPDF ? `Hay ${a.nPDF} PDF, pero ninguno es un parte reconocible.` : 'No hay ningún PDF en esa carpeta.');
+    carpeta = c; A = a; man = await pc.manual(a.anio); man.meses ??= {}; await recursos(c); await generar(); pintar(); ver(true);
+  } catch (e) { fallo('err', e.message); } finally { cargando(false); }
+}
+async function generar() {
+  $('rehacer').disabled = true; const r = await pc.guardar(carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), JSON.parse(JSON.stringify(man)));
+  fallo('err2', r.error || ''); if (!r.error) { hecho = r; usado = JSON.stringify(man); } estado();
+}
+function estado() {
+  $('creada').textContent = `Memoria ${A.anio}${hecho.word ? ' creada' : ''}`; $('ruta').textContent = hecho.word || ''; for (const b of ['bw', 'bx', 'bv']) $(b).disabled = !hecho.word;
+  const c = JSON.stringify(man) !== usado; $('cambios').hidden = !c; $('rehacer').disabled = !c;
+}
+function casilla(calc, val, pone, nombre) { const i = document.createElement('input'); i.inputMode = 'numeric'; i.placeholder = calc; i.value = val ?? ''; i.setAttribute('aria-label', nombre); i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); pone(i.value === '' ? undefined : +i.value); totales(); estado(); }; return i; }
+const pon = (m, k, v) => { const o = { ...man.meses[m], [k]: v }; if (v === undefined || v === '') delete o[k]; if (vacio(o)) delete man.meses[m]; else man.meses[m] = o; };
+function pintar() {
+  $('info').textContent = `La hoja «A revisar» del Excel tiene ${A.avisos.length} avisos. Para corregir una cifra, escríbela en su casilla (en naranja) y vuelve a crear la memoria; si la dejas vacía, se usa la de los partes, en gris.`;
+  const T = $('tabla'); T.replaceChildren(); const h = T.insertRow(); for (const c of CAB) { const x = document.createElement('th'); x.textContent = c; h.append(x); }
+  for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = T.insertRow(); f.insertCell().textContent = MES[m];
+    CAMPOS.forEach((k, j) => { if (j === 5) f.insertCell().style.fontWeight = '600'; f.insertCell().append(casilla(c.t[k] ?? c[k], man.meses[m]?.[k], v => pon(m, k, v), `${MES[m]}, ${CAB[j < 5 ? j + 1 : j + 2]}`)); }); const n = sinActa(A, m).length, x = f.insertCell(); x.textContent = n; x.className = n ? 'e' : 'g'; }
+  T.insertRow().style.fontWeight = '600'; const a = $('ant'); a.replaceChildren(`Totales de ${A.anio - 1} para comparar (opcional):`);
+  for (const [n, k] of [['Servicios', 'servicios'], ['Horas', 'horas'], ['Sanit.', 'san'], ['General.', 'gen'], ['Incid.', 'inc']]) a.append(n, casilla('–', man.anterior?.[k], v => { const o = { ...man.anterior, [k]: v }; if (v === undefined) delete o[k]; if (vacio(o)) delete man.anterior; else man.anterior = o; }, `${n} de ${A.anio - 1}`));
+  $('mes').replaceChildren(...MES.slice(1).map((x, i) => new Option(x, i + 1))); $('mes').onchange = () => { $('texto').value = man.meses[$('mes').value]?.texto ?? ''; }; $('mes').onchange(); cuadrante(); faltan(); cambia('ano'); totales(); estado();
+}
+const COL = s => s.clase === 'E' ? 'c-e' : s.sinParte ? 'c-f' : 'c-g', MED = [['n', 'Servicios'], ['horas', 'Horas'], ['int', 'Intervenciones']]; let medida = 'n', vista = 'ano';
+const describe = s => `${s.titulo || NOMBRE[s.clase]}: ` + (s.sinParte ? 'falta el parte de actividad' : `${gente(s)} ${gente(s) === 1 ? 'voluntario' : 'voluntarios'}, ${fmt(totalHoras(s))} horas`);
+function globo(n, t) { const g = $('globo'); n.addEventListener('pointerenter', () => { g.textContent = t; g.hidden = false; const r = n.getBoundingClientRect(), w = g.offsetWidth, h = g.offsetHeight; g.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; g.style.top = (r.top - h - 6 < 4 ? r.bottom + 6 : r.top - h - 6) + 'px'; }); n.addEventListener('pointerleave', () => { g.hidden = true; }); }
+function cambia(v) { vista = v; for (const b of document.querySelectorAll('nav button')) { const y = b.dataset.v === v; b.setAttribute('aria-selected', y); b.tabIndex = y ? 0 : -1; $('v-' + b.dataset.v).hidden = !y; } $('zona').scrollTop = 0; }
+document.querySelectorAll('nav button').forEach((b, i, l) => { b.onclick = () => cambia(b.dataset.v); b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = l[(i + d + l.length) % l.length]; cambia(n.dataset.v); n.focus(); } }; });
+function cuadrante() {
+  const c = $('cuad'), libre = 'Pulsa un día para ver sus servicios.'; c.replaceChildren(el('span', '')); $('dia').textContent = libre; for (let d = 1; d <= 31; d++) { const x = el('span', d); x.className = 'n'; c.append(x); }
+  for (let m = 1; m <= 12; m++) { const S = A.servicios.filter(s => s.mes === m), n = el('span', MES[m]), nd = new Date(A.anio, m, 0).getDate(); n.className = S.length ? 'm' : 'm sin'; c.append(n);
+    for (let d = 1; d <= 31; d++) { const s = S.filter(x => x.dia === d); if (!s.length) { const v = el('span', ''); v.className = d > nd ? 'v no' : 'v'; c.append(v); continue; }
+      const peor = s.find(x => x.sinParte) || s.find(x => x.clase === 'E') || s[0], b = el('button', s.length > 1 ? s.length : ''), t = `${d} de ${MES[m].toLowerCase()}\n${s.map(describe).join('\n')}`; b.className = COL(peor); b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', false); globo(b, t);
+      b.onclick = () => { const y = b.getAttribute('aria-pressed') !== 'true'; c.querySelectorAll('[aria-pressed=true]').forEach(o => o.setAttribute('aria-pressed', false)); b.setAttribute('aria-pressed', y); $('dia').textContent = y ? t : libre; }; c.append(b); } }
+}
+function panel(F) {
+  const T = f => F.reduce((a, x) => a + f(x), 0), nf = sinActa(A).length, san = T(f => f.san), gen = T(f => f.gen), cif = (n, t, p, tag = 'div') => el(tag, '', el('b', miles(n)), t, ...(p ? [el(tag === 'div' ? 'br' : 'span', ''), el('small', p)] : [])), eventos = T(f => f.t.E);
+  const bf = cif(nf, 'Guardias sin parte', nf ? 'Ver cuáles' : 'Todo al día', 'button'); if (nf) bf.className = 'hay'; bf.onclick = () => cambia('falta');
+  $('cifras').replaceChildren(cif(T(f => f.n), 'Servicios', `${eventos} preventivos o eventos`), cif(T(f => f.horas), 'Horas de voluntarios'), cif(san + gen, 'Intervenciones', `${san} sanitarias y ${gen} generales`), cif(T(f => f.inc), 'Incidencias de vehículos'), bf); $('nf').textContent = nf ? `(${nf})` : '';
+  const val = f => medida === 'int' ? f.san + f.gen : f[medida], mx = Math.max(1, ...F.map(val)); $('tm').textContent = MED.find(x => x[0] === medida)[1] + ' por mes';
+  $('medida').replaceChildren(...MED.map(([k, t]) => { const b = el('button', t); b.setAttribute('aria-pressed', k === medida); b.onclick = () => { medida = k; totales(); $('medida').querySelector('[aria-pressed=true]').focus(); }; return b; }));
+  $('meses').replaceChildren(...F.map((f, i) => { const b = el('i', ''), v = val(f); b.style.height = 122 * v / mx + 'px'; const c = el('div', '', String(v ? miles(v) : ''), b, el('span', MES[i + 1].slice(0, 3))); globo(c, `${MES[i + 1]}\n${f.n} servicios, ${miles(f.horas)} horas\n${f.san} intervenciones sanitarias y ${f.gen} generales`); return c; }));
+  const q = {}; for (const i of A.intervenciones) q[i.cat] = (q[i.cat] || 0) + 1; const l = Object.entries(q).sort((a, b) => b[1] - a[1]), m2 = l[0]?.[1] || 1;
+  $('motivos').replaceChildren(...(l.length ? l.flatMap(([k, n]) => { const b = el('i', ''); b.style.width = `calc((100% - 34px) * ${n / m2})`; return [el('span', k), el('div', '', b, String(n))]; }) : [el('span', 'No constan intervenciones en los partes.')]));
+}
+function faltan() {
+  const G = sinActa(A); $('ftxt').textContent = (G.length ? 'De estas guardias hay algún parte asistencial o una revisión de vehículo, pero no el parte de actividad de voluntarios. Por eso cuentan como servicio, pero con 0 horas.' : 'Todas las guardias detectadas tienen su parte de actividad.') + ' Si de una guardia no hay ningún papel en la carpeta, no puede aparecer aquí.';
+  $('flista').replaceChildren(...MES.flatMap((n, m) => { const g = m ? sinActa(A, m) : []; return g.length ? [el('h3', `${n} (${g.length})`), el('ul', '', ...g.map(s => el('li', '', `Día ${s.dia}: ${NOMBRE[s.clase].toLowerCase()}`, el('small', 'Consta en ' + s.origen.map(o => o.split('/').pop()).join(', ')))))] : []; }));
+}
+function totales() {
+  const F = MES.slice(1).map((_, i) => final(A, i + 1, man)), T = $('tabla'), S = f => miles(F.reduce((a, x) => a + f(x), 0));
+  panel(F);
+  F.forEach((f, i) => { T.rows[i + 1].cells[6].textContent = f.n; T.rows[i + 1].cells[0].className = f.vacio ? 'e' : ''; });
+  const r = T.rows[13]; while (r.cells.length) r.deleteCell(0); for (const x of ['Total', ...ORDEN.map(k => S(f => f.t[k])), S(f => f.n), S(f => f.horas), '', S(f => f.san), S(f => f.gen), S(f => f.inc), sinActa(A).length]) r.insertCell().textContent = x;
+}
+$('texto').oninput = () => { pon($('mes').value, 'texto', $('texto').value); estado(); };
+$('elegir').onclick = async () => abrir(await pc.elegir()); $('otra').onclick = () => ver(false); $('rehacer').onclick = () => generar().catch(e => { fallo('err2', e.message); estado(); });
+$('bw').onclick = () => pc.abrir(hecho.word); $('bx').onclick = () => pc.abrir(hecho.excel); $('bv').onclick = () => pc.mostrar(hecho.word);
+document.ondragover = e => { e.preventDefault(); document.body.classList.add('sobre'); }; document.ondragleave = () => document.body.classList.remove('sobre');
+document.ondrop = e => { e.preventDefault(); document.body.classList.remove('sobre'); const f = e.dataTransfer.files[0]; if (f) abrir(pc.ruta(f)); };
+pc.recurso('logo-app.png').then(l => { const u = URL.createObjectURL(new Blob([l], { type: 'image/png' })); document.querySelectorAll('img.logo').forEach(i => { i.src = u; }); });
+// versión, notas de parche y actualizaciones
+const V = await pc.version(); let notas = V.notas; $('ver').textContent = `Versión ${V.version}`;
+const pintaNotas = (d, l) => $(d).replaceChildren(...l.flatMap(n => [el('h3', `Versión ${n.version} `, el('span', n.fecha.split('-').reverse().join('/') + (n.version === V.version ? ' · instalada' : ''))), el('ul', '', ...n.cambios.map(c => el('li', c)))]));
+$('not').onclick = async () => { pintaNotas('ln', notas); $('dn').showModal(); const r = await pc.buscar(); if (r.notas) { notas = r.notas; pintaNotas('ln', notas); } }; $('dnc').onclick = () => $('dn').close();
+let trabajando = false; const di = (t, p = '') => { $('dat').textContent = t; $('dap').textContent = p; }; $('da').oncancel = e => { if (trabajando) e.preventDefault(); }; $('dac').onclick = () => $('da').close(); pc.avance(p => { $('dag').value = p; $('dap').textContent = `Descargando… ${Math.floor(p * 100)} %`; });
+$('bus').onclick = async () => { di('Buscando actualizaciones…'); $('la').replaceChildren(); $('dai').hidden = true; $('dag').hidden = true; $('dac').textContent = 'Cerrar'; $('da').showModal(); const r = await pc.buscar();
+  if (r.error) return di('No se ha podido buscar', r.error); notas = r.notas; if (!r.nueva) return di('Tienes la última versión', `La ${V.version} es la más reciente publicada.`);
+  di(`Hay una versión nueva: ${r.nueva}`, `Tienes la ${V.version}. La aplicación se cerrará y se volverá a abrir sola.`); pintaNotas('la', r.pendientes); $('dai').hidden = false; $('dac').textContent = 'Ahora no'; };
+$('dai').onclick = async () => { trabajando = true; $('dai').hidden = true; $('dac').disabled = true; $('dag').value = 0; $('dag').hidden = false; $('dap').textContent = 'Descargando…'; const r = await pc.instalar(); trabajando = false; $('dac').disabled = false; $('dac').textContent = 'Cerrar'; $('dag').hidden = true;
+  if (r.error) { di('No se ha podido actualizar', r.error); $('la').replaceChildren(); } else di('Instalando la versión nueva…', 'La aplicación se cerrará en un momento.'); };
+const K = await pc.consola();
+if (K) try { const t0 = performance.now(); A = await analizar(K.carpeta); man = await pc.manual(A.anio); await recursos(K.carpeta); pc.log(`año ${A.anio} pdf ${A.nPDF} avisos ${A.avisos.length}`);
+  for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = final(A, m, man); pc.log(`${m} calc n${c.n} ${ORDEN.map(k => k + c.t[k]).join(' ')} h${c.horas} v${c.vol} s${c.san} g${c.gen} i${c.inc} | final n${f.n} h${f.horas} s${f.san} g${f.gen} i${f.inc}`); }
+  pc.log(`sin acta ${sinActa(A).length}`); for (const s of sinActa(A)) pc.log('SA ' + lineaSinActa(s));
+  await pc.guardar(K.carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), man); pc.log(`${Math.round(performance.now() - t0)} ms`); pc.fin(0); } catch (e) { pc.log('FALLO ' + e.stack); pc.fin(1); }
