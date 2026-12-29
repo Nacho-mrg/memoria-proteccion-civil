@@ -5,7 +5,7 @@
     "pines": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid && (data.exists() || root.child('personas/' + $uid).exists() || auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === auth.uid || root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === ''))",
+        ".write": "auth != null && ((auth.uid === $uid && (data.exists() || root.child('personas/' + $uid).exists() || auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === auth.uid || root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === ''))) || (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' && !newData.exists()))",
         ".validate": "newData.hasChildren(['id', 'sal', 'vueltas', 'huella'])",
         "id": {
           ".validate": "newData.isString() && newData.val().length <= 64"
@@ -49,6 +49,9 @@
         "admin": {
           ".validate": "newData.val() === true && auth.token.email === 'CORREO-DEL-ADMINISTRADOR'"
         },
+        "baja": {
+          ".validate": "newData.val() === true && auth.token.email === 'CORREO-DEL-ADMINISTRADOR'"
+        },
         "$otro": {
           ".validate": false
         }
@@ -72,6 +75,9 @@
           ".validate": "newData.isBoolean()"
         },
         "altas": {
+          ".validate": "newData.isBoolean()"
+        },
+        "inventario": {
           ".validate": "newData.isBoolean()"
         },
         "gestor": {
@@ -102,6 +108,23 @@
         "$otro": {
           ".validate": false
         }
+      }
+    },
+    "inventario": {
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true)",
+      ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
+      ".validate": "newData.hasChildren(['nombre', 'fecha', 'datos'])",
+      "nombre": {
+        ".validate": "newData.isString() && newData.val().length <= 200"
+      },
+      "fecha": {
+        ".validate": "newData.val() === now"
+      },
+      "datos": {
+        ".validate": "newData.isString() && newData.val().length <= 9000000"
+      },
+      "$otro": {
+        ".validate": false
       }
     },
     "comun": {

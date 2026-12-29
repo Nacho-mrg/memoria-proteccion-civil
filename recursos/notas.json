@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.0.4",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "La pantalla de inicio pasa a ser el menú principal, con un botón para cada apartado y la carpeta del año debajo.",
+   "Apartado nuevo, «Inventario sanitario»: se elige el Excel y se ve por grupos, con buscador y con lo caducado, lo que caduca en tres meses y lo que urge reponer. Solo el administrador puede subirlo a la nube, y lo ve quien tenga el permiso nuevo.",
+   "En los avisos de la memoria se puede filtrar por sanitario o general, y lo ya revisado se puede devolver a sin revisar, de uno en uno o todo a la vez.",
+   "Todas las cuentas nuevas empiezan con la misma contraseña, y la aplicación pide cambiarla al entrar por primera vez.",
+   "Si el administrador borra una cuenta en Firebase, al pulsar «Recargar» en «Administración» deja de salir en la lista."
+  ]
+ },
+ {
   "version": "2.1.0.3",
   "fecha": "2026-12-29",
   "cambios": [

@@ -1,21 +1,23 @@
 // Pestañas Avisos, Voluntarios y Vehículos (en Mac, Pestanas.swift). ctx lo pone app.js: lo que hay abierto y lo que se puede hacer.
 import { MES, fmt, persona } from './lector.js';
-import { TIPOS, tipo, clave, voluntarios, estimable, textoVoluntarios, vehiculos, corta } from './informes.js';
+import { TIPOS, tipo, clave, claseDeAvisos, voluntarios, estimable, textoVoluntarios, vehiculos, corta } from './informes.js';
 export const el = (t, c, ...h) => { const e = document.createElement(t); if (c) e.className = c; e.append(...h.filter(x => x != null)); return e; };
 const boton = (t, c, f) => { const b = el('button', c, t); b.onclick = f; return b; }, marca = (t, si, f) => { const i = el('input'); i.type = 'checkbox'; i.checked = si; i.onchange = () => f(i.checked); return el('label', 'ch', i, t ? el('span', '', t) : null); };
 const abre = (ctx, o) => ctx.origen && /\.pdf$/i.test(o) ? boton('Abrir parte', 'enl', () => ctx.abreParte(o)) : null, casa = (n, x) => { const f = document.activeElement?.dataset?.f; n.replaceChildren(...x.filter(Boolean)); if (f) n.querySelector(`[data-f="${CSS.escape(f)}"]`)?.focus(); };
-let filtro = -1, hechos = false, orden = 4;
+let filtro = -1, clase = '', hechos = false, orden = 4;
 export const pendientes = ctx => ctx.A.avisos.filter(a => !ctx.revisados.has(clave(a))).length;
 export function avisos(n, ctx) {
-  const L = ctx.A.avisos.map(a => ({ a, t: tipo(a), p: !ctx.revisados.has(clave(a)) })), hay = new Set(L.map(x => x.t)); if (filtro >= 0 && !hay.has(filtro)) filtro = -1;
-  const V = L.filter(x => (filtro < 0 || x.t === filtro) && (hechos || x.p)), pinta = () => avisos(n, ctx), pend = L.filter(x => x.p).length, chip = (t, x, c) => { const b = boton(`${x} ${c}`, '', () => { filtro = t; pinta(); }); b.dataset.f = 'c' + t; b.setAttribute('aria-pressed', filtro === t); return b; };
+  const K = claseDeAvisos(ctx.A), L = ctx.A.avisos.map((a, i) => ({ a, t: tipo(a), k: K[i], p: !ctx.revisados.has(clave(a)) })), pend = L.filter(x => x.p).length, hay = new Set(L.map(x => x.t)); if (filtro >= 0 && !hay.has(filtro)) filtro = -1; if (clase && !K.includes(clase)) clase = '';
+  const pinta = () => avisos(n, ctx), chip = (f, t, c, si, pon) => { const b = boton(c == null ? t : `${t} ${c}`, '', () => { pon(); pinta(); }); b.dataset.f = f; b.setAttribute('aria-pressed', si); return b; }, deLado = L.filter(x => x.p !== hechos), deClase = deLado.filter(x => !clase || x.k === clase), V = deClase.filter(x => filtro < 0 || x.t === filtro);
   if (!L.length) return casa(n, [el('p', '', 'No hay nada que revisar.')]);
-  const todos = boton('Marcar estos como revisados', '', () => ctx.revisa(V.map(x => x.a), true)); todos.disabled = !V.some(x => x.p);
-  const ver = marca(`Mostrar también los revisados (${L.length - pend})`, hechos, s => { hechos = s; pinta(); }); ver.firstChild.dataset.f = 'ver';
-  casa(n, [el('p', '', 'Cosas que la aplicación ha visto raras en los partes o en el histórico. Marca las que ya hayas comprobado: no cambia ninguna cifra, solo deja de salir aquí.'),
-    el('div', 'chips', chip(-1, 'Todos', pend), ...TIPOS.map((x, t) => hay.has(t) ? chip(t, x, L.filter(y => y.t === t && y.p).length) : null)), el('div', 'f', ver, el('span', 's'), todos),
-    V.length ? null : el('p', 'bien', 'Todo revisado'),
-    el('ul', 'avs', ...V.map(x => { const c = marca('', !x.p, s => ctx.revisa([x.a], s)); c.firstChild.setAttribute('aria-label', 'Revisado: ' + x.a.texto); return el('li', x.p ? '' : 'g', c, el('small', 'tp', TIPOS[x.t]), el('div', 's', x.a.texto, el('small', '', x.a.origen)), abre(ctx, x.a.origen)); }))]);
+  const todos = boton(hechos ? 'Devolver estos a sin revisar' : 'Marcar estos como revisados', '', () => ctx.revisa(V.map(x => x.a), !hechos)); todos.disabled = !V.length; todos.dataset.f = 'todos';
+  const grupo = (t, c, ...h) => { const d = el('div', c, ...h); d.setAttribute('role', 'group'); d.setAttribute('aria-label', t); return d; };
+  casa(n, [el('p', '', hechos ? 'Lo que ya has comprobado. Si alguno necesita otra vuelta, devuélvelo a sin revisar.' : 'Cosas que la aplicación ha visto raras en los partes o en el histórico. Marca las que ya hayas comprobado: no cambia ninguna cifra, solo pasa a «Revisados».'),
+    el('div', 'f avf', grupo('Revisados o no', 'seg', chip('l0', 'Sin revisar', pend, !hechos, () => { hechos = false; }), chip('l1', 'Revisados', L.length - pend, hechos, () => { hechos = true; })), grupo('Sanitario o general', 'seg', ...[['', 'Todos'], ['S', 'Sanitario'], ['G', 'General']].map(([k, t]) => chip('k' + k, t, k ? deLado.filter(x => x.k === k).length : null, clase === k, () => { clase = k; })).map((b, i) => { b.disabled = i > 0 && !K.includes('SG'[i - 1]); return b; })), el('span', 's'), todos),
+    grupo('Tipo de aviso', 'chips', chip('c-1', 'Todos los tipos', deClase.length, filtro < 0, () => { filtro = -1; }), ...TIPOS.map((x, t) => hay.has(t) ? chip('c' + t, x, deClase.filter(y => y.t === t).length, filtro === t, () => { filtro = t; }) : null)),
+    clase ? el('p', 'g', `Solo los de partes asistenciales ${clase === 'S' ? 'sanitarios' : 'de intervenciones generales'}. Los de actividad y de vehículos salen en «Todos».`) : null,
+    V.length ? null : el('p', deLado.length || hechos ? 'g' : 'bien', deLado.length ? 'No hay ninguno con estos filtros.' : hechos ? 'Todavía no has revisado ninguno.' : 'Todo revisado'),
+    el('ul', 'avs', ...V.map(x => { const c = marca('', !x.p, s => ctx.revisa([x.a], s)); c.firstChild.setAttribute('aria-label', 'Revisado: ' + x.a.texto); return el('li', '', c, el('small', 'tp', TIPOS[x.t]), el('div', 's', x.a.texto, el('small', '', x.a.origen)), hechos ? boton('Devolver a sin revisar', 'enl', () => ctx.revisa([x.a], false)) : null, abre(ctx, x.a.origen)); }))]);
 }
 export function personas(n, ctx) {
   const V = voluntarios(ctx.A), est = estimable(ctx.A), ancho = est ? 150 : 260, k = [null, v => v.guardias, v => v.eventos, v => v.servicios, v => v.total, v => v.mes * 100 + v.dia, v => v.partes, v => v.estimadas], min = ctx.ops.minimo, mx = Math.max(1, ...V.map(v => v.total)), pinta = () => personas(n, ctx), cols = [['Indicativo', 0], ['Guardias', 1], ['Preventivos', 2], ['Servicios', 3], ['Horas', 4], ...(est ? [['En partes', 6], ['Estimadas', 7]] : []), ['Último en partes', 5]]; if (!est && orden > 5) orden = 4;

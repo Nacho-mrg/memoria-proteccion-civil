@@ -1,27 +1,29 @@
 import SwiftUI
 
 // Pestañas Avisos, Voluntarios y Vehículos, e informe de un periodo. En Windows, windows/pestanas.js.
-struct Avisos: View { @ObservedObject var M: Modelo; let A: Analisis; @State var filtro = -1; @State private var hechos = false
+struct Avisos: View { @ObservedObject var M: Modelo; let A: Analisis; @State var filtro = -1; @State var clase = ""; @State var hechos = false
     var body: some View {
-        let T = A.avisos.map(tipo), pend = A.avisos.map { !M.revisados.contains(clave($0)) }, L = A.avisos.indices.filter { (filtro < 0 || T[$0] == filtro) && (hechos || pend[$0]) }, n = pend.filter { $0 }.count
+        let T = A.avisos.map(tipo), K = claseDeAvisos(A), cl = K.contains(clase) ? clase : "", pend = A.avisos.map { !M.revisados.contains(clave($0)) }, lado = A.avisos.indices.filter { pend[$0] != hechos }, deClase = lado.filter { cl.isEmpty || K[$0] == cl }, L = deClase.filter { filtro < 0 || T[$0] == filtro }, n = pend.filter { $0 }.count
         VStack(alignment: .leading, spacing: 10) {
-            Text(A.avisos.isEmpty ? "No hay nada que revisar." : "Cosas que la aplicación ha visto raras en los partes o en el histórico. Marca las que ya hayas comprobado: no cambia ninguna cifra, solo deja de salir aquí.").fixedSize(horizontal: false, vertical: true)
+            Text(A.avisos.isEmpty ? "No hay nada que revisar." : hechos ? "Lo que ya has comprobado. Si alguno necesita otra vuelta, devuélvelo a sin revisar." : "Cosas que la aplicación ha visto raras en los partes o en el histórico. Marca las que ya hayas comprobado: no cambia ninguna cifra, solo pasa a «Revisados».").fixedSize(horizontal: false, vertical: true)
             if !A.avisos.isEmpty {
-                HStack(spacing: 8) { chip(-1, "Todos", n); ForEach(TIPOS.indices, id: \.self) { t in if T.contains(t) { chip(t, TIPOS[t], A.avisos.indices.filter { T[$0] == t && pend[$0] }.count) } } }
-                HStack(spacing: 16) { Toggle("Mostrar también los revisados (\(A.avisos.count - n))", isOn: $hechos).toggleStyle(.checkbox); Spacer()
-                    Button("Marcar estos como revisados") { M.revisa(L.map { A.avisos[$0] }, true) }.buttonStyle(Boton()).disabled(!L.contains { pend[$0] }) }
-                if L.isEmpty { HStack(spacing: 10) { Image(systemName: "checkmark.circle").font(.system(size: 24*ESC)); Text("Todo revisado").font(.system(size: 17*ESC, weight: .semibold)) }.foregroundColor(AZUL).padding(.top, 6) }
+                HStack(spacing: 14) { Segmento(ops: [(false, "Sin revisar \(n)"), (true, "Revisados \(A.avisos.count - n)")], si: hechos) { hechos = $0 }
+                    Segmento(ops: [("", "Todos"), ("S", "Sanitario \(lado.filter { K[$0] == "S" }.count)"), ("G", "General \(lado.filter { K[$0] == "G" }.count)")], si: cl, no: Set(["S", "G"].filter { !K.contains($0) })) { clase = $0 }; Spacer()
+                    Button(hechos ? "Devolver estos a sin revisar" : "Marcar estos como revisados") { M.revisa(L.map { A.avisos[$0] }, !hechos) }.buttonStyle(Boton()).disabled(L.isEmpty) }
+                HStack(spacing: 8) { Ficha2(t: "Todos los tipos \(deClase.count)", si: filtro < 0) { filtro = -1 }; ForEach(TIPOS.indices, id: \.self) { t in if T.contains(t) { Ficha2(t: "\(TIPOS[t]) \(deClase.filter { T[$0] == t }.count)", si: filtro == t) { filtro = t } } } }
+                if !cl.isEmpty { Text("Solo los de partes asistenciales \(cl == "S" ? "sanitarios" : "de intervenciones generales"). Los de actividad y de vehículos salen en «Todos».").foregroundColor(GRIS) }
+                if L.isEmpty { if !lado.isEmpty { Text("No hay ninguno con estos filtros.").foregroundColor(GRIS) } else if hechos { Text("Todavía no has revisado ninguno.").foregroundColor(GRIS) } else { HStack(spacing: 10) { Image(systemName: "checkmark.circle").font(.system(size: 24*ESC)); Text("Todo revisado").font(.system(size: 17*ESC, weight: .semibold)) }.foregroundColor(AZUL).padding(.top, 6) } }
                 LazyVStack(alignment: .leading, spacing: 0) { ForEach(L, id: \.self) { i in let a = A.avisos[i]
                     LINEA.frame(height: 1)
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Toggle("Revisado", isOn: Binding(get: { !pend[i] }, set: { M.revisa([a], $0) })).toggleStyle(.checkbox).labelsHidden()
                         Text(TIPOS[T[i]]).font(.system(size: 12*ESC, weight: .semibold)).foregroundColor(GRIS).frame(width: 96*ESC, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 1) { Text(a.texto).foregroundColor(pend[i] ? TINTA : GRIS).fixedSize(horizontal: false, vertical: true); Text(a.origen).font(.system(size: 12*ESC)).foregroundColor(GRIS) }.textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 1) { Text(a.texto).fixedSize(horizontal: false, vertical: true); Text(a.origen).font(.system(size: 12*ESC)).foregroundColor(GRIS) }.textSelection(.enabled)
                         Spacer(minLength: 10)
+                        if hechos { Button("Devolver a sin revisar") { M.revisa([a], false) }.buttonStyle(.plain).foregroundColor(AZUL) }
                         if a.origen.lowercased().hasSuffix(".pdf"), M.carpeta != nil { Button("Abrir parte") { M.abrirParte(a.origen) }.buttonStyle(.plain).foregroundColor(AZUL) }
                     }.padding(.vertical, 8*ESC) } }
             } } }
-    func chip(_ t: Int, _ x: String, _ n: Int) -> some View { Button { filtro = t } label: { Text("\(x) \(n)").padding(.horizontal, 10*ESC).padding(.vertical, 4*ESC).foregroundColor(filtro == t ? .white : AZUL).background(RoundedRectangle(cornerRadius: 7).fill(filtro == t ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(filtro == t ? AZUL : Color(0x9fb0cf))).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(filtro == t ? .isSelected : []) }
 }
 
 struct Personas: View { @ObservedObject var M: Modelo; @ObservedObject var C = Cerrojo.uno; let A: Analisis; @State private var orden = 4

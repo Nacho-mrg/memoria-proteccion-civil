@@ -29,16 +29,16 @@ func abrirZip(_ d: Data, _ quiere: (String) -> Bool) -> [String: Data] {
         p += 46 + l + n(p+30, 2) + n(p+32, 2) }
     return o
 }
-private final class Hoja: NSObject, XMLParserDelegate {      // sirve para las celdas y para los textos compartidos
-    var filas: [[String: String]] = [], textos: [String] = [], cadenas: [String] = [], fila: [String: String] = [:], col = "", tipo = "", t = "", dentro = false
+final class Hoja: NSObject, XMLParserDelegate {      // sirve para las celdas y para los textos compartidos
+    var filas: [[String: String]] = [], textos: [String] = [], cadenas: [String] = [], fila: [String: String] = [:], col = "", tipo = "", t = "", dentro = false, errores = true
     func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String]) {
         switch e { case "row": fila = [:]; case "c": col = (a["r"] ?? "").filter(\.isLetter); tipo = a["t"] ?? ""; t = ""; case "si": t = ""; case "v", "t": dentro = true; case "rPh": dentro = false; default: break } }
     func parser(_ p: XMLParser, foundCharacters s: String) { if dentro { t += s } }
     func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
         switch e { case "v", "t": dentro = false; case "si": textos.append(t); case "row": filas.append(fila)
-        case "c": fila[col] = tipo == "s" ? Int(t).flatMap { cadenas.indices.contains($0) ? cadenas[$0] : nil } ?? "" : t
+        case "c": fila[col] = tipo == "e" && !errores ? "" : tipo == "s" ? Int(t).flatMap { cadenas.indices.contains($0) ? cadenas[$0] : nil } ?? "" : t
         default: break } }
-    static func lee(_ d: Data, _ c: [String] = []) -> Hoja { let h = Hoja(), p = XMLParser(data: d); h.cadenas = c; p.delegate = h; p.parse(); return h }
+    static func lee(_ d: Data, _ c: [String] = [], errores: Bool = true) -> Hoja { let h = Hoja(), p = XMLParser(data: d); h.cadenas = c; h.errores = errores; p.delegate = h; p.parse(); return h }
 }
 /// Minutos desde el 1/1/1970, tanto si es texto (2026-03-07 09:00) como si es una fecha de Excel
 func minutos(_ s: String) -> Int? {

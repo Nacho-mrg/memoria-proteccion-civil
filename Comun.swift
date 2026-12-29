@@ -81,14 +81,13 @@ extension Nube {
         F.filter { $0.propia != true }.forEach(Almacen.quita); Caja.borra("bajando"); return f }
     func historicoComun() async throws -> (nombre: String, v: String, b: Data) { let (m, k) = try await indice("historico"); guard let a = m.archivos.first else { throw Malo(texto: Self.DANADA) }; return (m.nombre, m.v ?? "", try await baja(a, k)) }
 
-    // MARK: cuentas nuevas. La contraseña provisional no se guarda: la aplicación obliga a cambiarla la primera vez
-    private static func provisional() -> String { func de(_ s: String, _ n: Int) -> String { String((0..<n).map { _ in s.randomElement()! }) }; let a = "abcdefghjkmnpqrstuvwxyz"; return "\(de("ABCDEFGHJKMNPQRSTUVWXYZ", 1))\(de(a, 3))-\(de("23456789", 4))-\(de(a, 4))" }
+    // MARK: cuentas nuevas. Todas empiezan con la misma contraseña y la aplicación obliga a cambiarla la primera vez
     private static func elCorreo(_ c: String) throws -> String { let c = c.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(); guard c.count <= 200, c.hay(#"^[^\s@#$\[\]/]+@[^\s@#$\[\]/]+\.[^\s@#$\[\]/]+$"#) else { throw Malo(texto: "Ese correo no es válido.") }; return c }
     private func anotaAlta(_ correo: String, _ u: String) async throws { let k = correo.replacingOccurrences(of: ".", with: ",").addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_,@"))) ?? ""; try await llama("PUT", "altas/\(k)", ["correo": correo, "uid": u, "por": uid(), "fecha": Self.HORA] as D) }
     /// clave vacía: ya había una cuenta con ese correo, y el administrador puede autorizarla
     func creaUsuario(_ c: String) async throws -> Creada { let correo = try Self.elCorreo(c), puede = mio.altas == true; guard try await si("altas").0 else { throw Malo(texto: puede ? Self.REGLAS : Self.SIN) }; guard puede else { throw Malo(texto: Self.SIN) }
-        let clave = Self.provisional(), r: (uid: String, quita: () async -> Void); do { r = try await cuenta.alta(correo, clave) } catch let e as Cuenta.Malo where e.codigo == "EMAIL_EXISTS" { if mio.admin { return Creada(correo: correo, clave: "") }; throw Malo(texto: "Ya hay una cuenta con ese correo. Si esa persona no puede entrar, tiene que autorizarla el administrador.") }
-        do { try await anotaAlta(correo, r.uid) } catch { await r.quita(); throw error }; return Creada(correo: correo, clave: clave) }
+        let clave = Cuenta.INICIAL, r: (uid: String, quita: () async -> Void); do { r = try await cuenta.alta(correo, clave) } catch let e as Cuenta.Malo where e.codigo == "EMAIL_EXISTS" { if mio.admin { return Creada(correo: correo, clave: "") }; throw Malo(texto: "Ya hay una cuenta con ese correo. Si esa persona no puede entrar, tiene que autorizarla el administrador.") }
+        do { try await anotaAlta(correo, r.uid) } catch { await r.quita(); if (error as? Malo)?.negado == true, !mio.admin { throw Malo(texto: "Ese correo ya estuvo dado de alta. Tiene que crearlo el administrador.") }; throw error }; return Creada(correo: correo, clave: clave) }
     /// Cuenta que ya existía en Firebase (creada en la consola). Solo el administrador
     func autorizaUsuario(_ c: String) async throws { try await anotaAlta(Self.elCorreo(c), "") }
 }

@@ -1,5 +1,5 @@
 // Avisos, voluntarios, vehículos e informes de un periodo. Mismo contenido que Informes.swift (versión de Mac): cambiar los dos a la vez.
-import { MES, persona } from './lector.js';
+import { MES, persona, SANIT } from './lector.js';
 const sum = a => a.reduce((x, y) => x + y, 0), u2 = n => String(n).padStart(2, '0'), cero = () => Array(12).fill(0);
 // periodos
 const P = (desde, hasta, nombre) => ({ desde, hasta, nombre, anual: !nombre, unMes: desde === hasta, meses: Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i) });
@@ -21,6 +21,8 @@ export const tipo = a => { const i = PAT.findIndex(p => p.test(a.texto)); return
 // de qué mes es cada aviso: por el parte al que se refiere o por la fecha que cita. null: no se sabe
 export function mesesDeAvisos(A) { const M = new Map(); for (const l of [A.servicios, A.intervenciones]) for (const s of l) for (const o of s.origen) M.set(o, s.mes); for (const l of [A.incidencias, A.revisiones]) for (const s of l) M.set(s.origen, s.mes);
   return A.avisos.map(a => M.get(a.origen) ?? (g => g ? +g[1] : null)(/(?:^|del )\d{1,2}\/(\d{1,2})(?!\d)/i.exec(a.texto))); }
+// S: el parte es de una asistencia sanitaria; G: de una intervención general; '': ninguna de las dos (actividad, revisiones, histórico)
+export function claseDeAvisos(A) { const M = new Map(); for (const i of A.intervenciones) for (const o of i.origen) M.set(o, SANIT.has(i.cat) ? 'S' : 'G'); return A.avisos.map(a => M.get(a.origen) ?? M.get(/^Copia exacta de (.+): se cuenta una sola vez/.exec(a.texto)?.[1]) ?? ''); }
 // voluntarios. Con histórico: cada servicio suyo en el que un papel de la carpeta dice que esa persona estuvo, con la duración del servicio. Sin histórico: lo que pone el parte.
 // La guardia de mañana va de 9:00 a 15:00 y la de tarde de 15:00 a 21:00: 6 horas cada una, y un día completo son dos guardias.
 export const HORARIO = { M: [9, 15], T: [15, 21] };

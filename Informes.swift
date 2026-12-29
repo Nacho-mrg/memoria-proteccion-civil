@@ -38,6 +38,10 @@ func mesesDeAvisos(_ A: Analisis) -> [Int?] {
     var M: [String: Int] = [:]; for s in A.servicios { for o in s.origen { M[o] = s.mes } }; for s in A.intervenciones { for o in s.origen { M[o] = s.mes } }; for s in A.incidencias { M[s.origen] = s.mes }; for s in A.revisiones { M[s.origen] = s.mes }
     return A.avisos.map { a in M[a.origen] ?? a.texto.grupos(#"(?:^|del )\d{1,2}/(\d{1,2})(?!\d)"#).first.flatMap { Int($0[1]) } } }
 
+/// S: el parte es de una asistencia sanitaria; G: de una intervención general; vacío: ninguna de las dos (actividad, revisiones, histórico)
+func claseDeAvisos(_ A: Analisis) -> [String] { var M: [String: String] = [:]; for i in A.intervenciones { for o in i.origen { M[o] = i.sanitaria ? "S" : "G" } }
+    return A.avisos.map { a in M[a.origen] ?? a.texto.grupos(#"^Copia exacta de (.+): se cuenta una sola vez"#).first.flatMap { M[$0[1]] } ?? "" } }
+
 // MARK: voluntarios
 /// guardias y eventos llevan la estimación ya redondeada; horas, por mes; partes y estimadas suman total
 struct Voluntario: Identifiable { var id: String, guardias = 0, eventos = 0, horas = [Double](repeating: 0, count: 12), mes = 0, dia = 0, total = 0.0, partes = 0.0; var estimadas: Double { total - partes }; var servicios: Int { guardias + eventos } }

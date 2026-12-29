@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 // Centro de formación y administración: lo que se ve (en Windows, windows/formacion.js; los textos, iguales). Los datos los lleva Nube.swift
 @MainActor final class Centro: ObservableObject {
     static let uno = Centro()
-    enum Donde { case inicio, formacion, admin }
+    enum Donde { case inicio, formacion, inventario, admin }
     enum Modo { case mes, editar, hacer, hecho, notas, detalle }
     struct Duda: Identifiable { let id = UUID(); var t: String, p: String, b: String, rojo = true, f: () -> Void }
     @Published var acc: Acceso?      // nil: todavía sin comprobar
@@ -16,12 +16,14 @@ import UniformTypeIdentifiers
     @Published var aviso = ""; @Published var mal = false; @Published var espera = false; @Published var subiendo = ""; @Published var duda: Duda?; @Published var clave: String?
     /// Lo compartido en la nube, y el año que se está cambiando
     @Published var comunes: [Comun] = []; @Published var mias: [Ficha] = []; @Published var viendo: Comun?; @Published var partes: [ParteComun] = []; @Published var carpeta = ""; @Published var creada: Creada?
+    @Published var inv = Existencias()
     var alCambiar: () async -> Void = {}
     let nube = Nube(Cerrojo.uno.cuenta); private var original: [Borrador] = [], de: String?, turno = 0, avisado = false
     // los paneles del sistema; las pruebas ponen los suyos
     var eligeArchivos: () -> [URL] = { let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = false; p.allowedContentTypes = Nube.EXTENSIONES.compactMap { UTType(filenameExtension: $0) }; p.prompt = "Subir"; return p.runModal() == .OK ? p.urls : [] }
     var eligePartes: () -> [URL] = { let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = false; p.allowedContentTypes = [.pdf]; p.message = "Elige los partes en PDF."; p.prompt = "Subir"; return p.runModal() == .OK ? p.urls : [] }
     var eligeExcel: () -> URL? = { let p = NSOpenPanel(); p.canChooseFiles = true; p.allowedContentTypes = [UTType(filenameExtension: "xlsx") ?? .data]; p.prompt = "Usar este histórico"; return p.runModal() == .OK ? p.url : nil }
+    var eligeInv: () -> URL? = { let p = NSOpenPanel(); p.canChooseFiles = true; p.allowedContentTypes = [UTType(filenameExtension: "xlsx") ?? .data]; p.message = "Elige el Excel del inventario."; p.prompt = "Usar este Excel"; return p.runModal() == .OK ? p.url : nil }
     var eligeCarpeta: () -> URL? = { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = "Elige dónde guardar la copia."; p.prompt = "Guardar aquí"; return p.runModal() == .OK ? p.url : nil }
     var eligePDF: (String) -> URL? = { let p = NSSavePanel(); p.allowedContentTypes = [.pdf]; p.nameFieldStringValue = $0 + ".pdf"; p.canCreateDirectories = true; return p.runModal() == .OK ? p.url : nil }
     var eligeDestino: (String) -> URL? = { let p = NSSavePanel(); p.nameFieldStringValue = $0; p.canCreateDirectories = true; p.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first; p.prompt = "Descargar"; return p.runModal() == .OK ? p.url : nil }
@@ -35,15 +37,16 @@ import UniformTypeIdentifiers
         do { let r = try await f(); if n == turno { dice(r) } } catch { if n == turno { dice(error.localizedDescription, true) } } }
     /// Al entrar, cada hora y al pulsar «Volver a comprobar»
     func comprueba() async { let u = Cerrojo.uno.uid; if de != u { limpia(); acc = nil; donde = .inicio; subiendo = ""; de = u }; let r = await nube.acceso(); guard Cerrojo.uno.paso == .abierta, Cerrojo.uno.uid == u else { return }
-        acc = r; if donde == .formacion && !r.formacion || donde == .admin && r.gestor != true && r.altas != true { limpia(); donde = .inicio }; await alCambiar(); guard de == u, Cerrojo.uno.paso == .abierta else { return }; copia(); await espacio() }
+        acc = r; if donde == .formacion && !r.formacion || donde == .inventario && r.inventario != true || donde == .admin && r.gestor != true && r.altas != true { limpia(); donde = .inicio }; await alCambiar(); guard de == u, Cerrojo.uno.paso == .abierta else { return }; copia(); await espacio() }
     /// Aviso de espacio, solo para el administrador: una vez cada vez que se abre la aplicación, y mientras dure, en el pie
     private func espacio() async { guard acc?.admin == true else { lleno = nil; return }; let u = de; guard let o = try? await nube.ocupado(), de == u, Cerrojo.uno.paso == .abierta else { return }; let n = o.formacion + o.partes + o.comun; lleno = n >= Nube.AVISO ? n : nil; if lleno != nil && !avisado { avisado = true; avisaLleno = true } }
     /// Vuelve a mirar los permisos y lo que se esté viendo, sin cerrar la aplicación
     func recarga() async { guard !recargando, !Cerrojo.uno.ocupada else { return }; recargando = true; defer { recargando = false }; await Cerrojo.uno.revisar(); guard Cerrojo.uno.paso == .abierta else { return }
-        if donde == .admin { limpiando = false; sobran = []; await hazlo("Cargando…") { try await self.cargaAdmin(); return "" } } else if donde == .formacion && modo == .mes { await hazlo("Cargando…") { try await self.carga(); return "" } } }
+        if donde == .admin { limpiando = false; sobran = []; await hazlo("Cargando…") { var r: [String] = [], mal: String?; if self.acc?.admin == true { self.dice("Comprobando qué cuentas siguen en Firebase…"); do { r = try await self.nube.limpiaGente() } catch { mal = error.localizedDescription } }
+            self.creada = nil; try await self.cargaAdmin(); if let mal { throw Fallo("No se ha podido comprobar si has borrado alguna cuenta en Firebase. \(mal)") }; return r.isEmpty ? "" : "\(r.count == 1 ? "Ya no tiene cuenta y se ha quitado" : "Ya no tienen cuenta y se han quitado"): \(r.joined(separator: ", "))." } } else if donde == .inventario { await hazlo("Cargando…") { try await self.cargaInventario(); return "" } } else if donde == .formacion && modo == .mes { await hazlo("Cargando…") { try await self.carga(); return "" } } }
     func copia() { guard acc?.partes == true else { return }; let n = nube
         Task { do { while try await n.sincroniza({ k, t in Task { @MainActor in Centro.uno.subiendo = k < t ? "Subiendo la copia cifrada: \(k) de \(t)" : "" } }) { try await Task.sleep(nanoseconds: 3_000_000_000) }; subiendo = "" } catch { subiendo = "La copia cifrada no se ha completado. \(error.localizedDescription)" } } }
-    func limpia() { turno += 1; apuntes = [:]; plegados = []; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; comunes = []; mias = []; viendo = nil; partes = []; carpeta = ""; creada = nil; dice("") }
+    func limpia() { turno += 1; apuntes = [:]; plegados = []; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; comunes = []; mias = []; viendo = nil; partes = []; carpeta = ""; creada = nil; inv = Existencias(); dice("") }
     func cierraDialogos() { avisaLleno = false; duda = nil; clave = nil }
     private var sucio: Bool { modo == .editar && borrador != original || modo == .hacer && marcadas.contains { $0 != nil } }
     func sal(_ f: @escaping () -> Void) { if !sucio { return f() }; duda = modo == .editar ? Duda(t: "¿Salir sin guardar el test?", p: "Se pierden los cambios que no has guardado.", b: "Salir", f: f) : Duda(t: "¿Salir del test?", p: "Las respuestas marcadas se pierden. Podrás empezarlo otra vez.", b: "Salir", f: f) }
@@ -133,10 +136,10 @@ private struct Enlace: ButtonStyle { @State private var sobre = false; @Environm
 private func gris(_ t: String) -> some View { Text(t).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 760*ESC, alignment: .leading) }
 private func titulo(_ t: String) -> some View { Text(t).font(.system(size: 16*ESC, weight: .semibold)).fixedSize(horizontal: false, vertical: true) }
 /// Cabecera, avisos y diálogos que comparten las dos pantallas
-private struct Marco<H: View, D: View>: View { @ObservedObject var C = Centro.uno; var t: String, p: String; @ViewBuilder var extra: H; @ViewBuilder var dentro: D
+struct Marco<H: View, D: View>: View { @ObservedObject var C = Centro.uno; var t: String, p: String; @ViewBuilder var extra: H; @ViewBuilder var dentro: D
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) { Button("‹ Atrás") { C.inicio() }.buttonStyle(Boton()).disabled(C.espera).help("Volver a la pantalla de subir archivos"); Logo(alto: 64); VStack(alignment: .leading, spacing: 3) { Text(t).font(.system(size: 22*ESC, weight: .bold)).foregroundColor(AZUL); Text(p).foregroundColor(GRIS) }; Spacer(); extra }.padding(.bottom, 12)
+            HStack(spacing: 16) { Button("‹ Atrás") { C.inicio() }.buttonStyle(Boton()).disabled(C.espera).help("Volver al menú principal"); Logo(alto: 64); VStack(alignment: .leading, spacing: 3) { Text(t).font(.system(size: 22*ESC, weight: .bold)).foregroundColor(AZUL); Text(p).foregroundColor(GRIS) }; Spacer(); extra }.padding(.bottom, 12)
             LINEA.frame(height: 1)
             if !C.aviso.isEmpty { Text(C.aviso).foregroundColor(C.mal ? ROJO : GRIS).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 8) }
             dentro.disabled(C.espera).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -208,9 +211,9 @@ struct VistaFormacion: View { @ObservedObject var C = Centro.uno; @State private
 }
 
 struct VistaAdmin: View { @ObservedObject var C = Centro.uno; @State private var nombre: String?; @State private var nueva = false; var manda: Bool { C.acc?.admin == true }; var gestor: Bool { C.acc?.gestor == true }
-    /// Cuentas nuevas: la contraseña provisional se enseña una vez, para dársela a la persona
-    var crear: some View { VStack(alignment: .leading, spacing: 10) { titulo("Crear un usuario"); gris("La persona entra con su correo y una contraseña provisional, que tendrá que cambiar la primera vez. \(gestor ? "Después márcale los permisos en la lista de abajo." : "Empieza sin permisos: se los da el administrador o quien pueda darlos.")"); Linea(hueco: "Correo de la persona", boton: "Crear usuario") { C.creaUsuario($0) }
-        if let c = C.creada { HStack(spacing: 0) { NARANJA.frame(width: 3); VStack(alignment: .leading, spacing: 8) { HStack(spacing: 32) { dato("Correo", c.correo); dato("Contraseña provisional", c.clave) }; gris("Apúntala ahora: no se vuelve a enseñar. Si se pierde, puede pedir otra con «He olvidado la contraseña».") }.padding(.horizontal, 16).padding(.vertical, 12); Spacer(minLength: 0) }.fixedSize(horizontal: false, vertical: true).clipShape(RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(LINEA)).frame(maxWidth: 760*ESC) } } }
+    /// Cuentas nuevas: la contraseña inicial es la misma para todas
+    var crear: some View { VStack(alignment: .leading, spacing: 10) { titulo("Crear un usuario"); gris("La persona entra con su correo y la contraseña inicial, la misma para todas las cuentas nuevas. La primera vez la aplicación le pide que ponga la suya. \(gestor ? "Después márcale los permisos en la lista de abajo." : "Empieza sin permisos: se los da el administrador o quien pueda darlos.")"); Linea(hueco: "Correo de la persona", boton: "Crear usuario") { C.creaUsuario($0) }
+        if let c = C.creada { HStack(spacing: 0) { NARANJA.frame(width: 3); VStack(alignment: .leading, spacing: 8) { HStack(spacing: 32) { dato("Correo", c.correo); dato("Contraseña inicial", c.clave) }; gris("Dile que entre cuanto antes: hasta que ponga su propia contraseña, cualquiera que sepa su correo podría entrar con esta.") }.padding(.horizontal, 16).padding(.vertical, 12); Spacer(minLength: 0) }.fixedSize(horizontal: false, vertical: true).clipShape(RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(LINEA)).frame(maxWidth: 760*ESC) } } }
     func dato(_ t: String, _ v: String) -> some View { VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 12*ESC)).foregroundColor(GRIS); Text(v).font(.system(size: 16*ESC, weight: .semibold)).textSelection(.enabled) } }
     /// Partes e histórico compartidos
     @ViewBuilder var compartido: some View { gris("Los abre desde la pantalla de inicio quien tenga «Partes y memoria». Solo tú puedes cambiarlos.")
@@ -227,7 +230,7 @@ struct VistaAdmin: View { @ObservedObject var C = Centro.uno; @State private var
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14).padding(.bottom, 24).padding(.trailing, 12) } }
     var body: some View { Marco(t: "Administración", p: manda ? "Usuarios, permisos y lo que hay en la nube." : gestor ? "Permisos de cada persona." : "Usuarios nuevos.") { EmptyView() } dentro: { if C.limpiando { limpieza } else if let x = C.viendo { unAnio(x) } else { ScrollView { if !gestor { crear.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 14) } else if manda ? C.estado != nil : !C.gente.isEmpty { VStack(alignment: .leading, spacing: 10) {
         if C.acc?.altas == true { crear.padding(.bottom, 16) }
-        titulo("Quién puede entrar"); gris("Marca lo que puede usar cada persona. Para desactivar una cuenta del todo hay que hacerlo en Firebase."); if manda { gris("«Dar permisos» deja que esa persona cambie las otras cinco casillas a los demás. No puede tocar las suyas, ni las tuyas, ni nombrar a otra.") }; personas
+        titulo("Quién puede entrar"); gris("Marca lo que puede usar cada persona. Para desactivar o borrar una cuenta hay que hacerlo en Firebase.\(manda ? " Si la borras allí, pulsa «Recargar» y dejará de salir aquí." : "")"); if manda { gris("«Dar permisos» deja que esa persona cambie las otras seis casillas a los demás. No puede tocar las suyas, ni las tuyas, ni nombrar a otra.") }; personas
         if let e = C.estado {
         titulo("Partes e histórico en la nube").padding(.top, 16); compartido
         titulo("Copia de seguridad de cada ordenador").padding(.top, 16); copia(e)
@@ -247,13 +250,13 @@ struct VistaAdmin: View { @ObservedObject var C = Centro.uno; @State private var
             LINEA.frame(height: 1); HStack(spacing: 12) { Button("Borrar lo elegido…") { C.borraElegido() }.buttonStyle(Boton(rojo: true)).disabled(C.sobran.isEmpty); Text(C.sobran.isEmpty ? "No has elegido nada." : "Elegido: \(plural(C.sobran.count, "elemento", "elementos")), \(tamano(suma)).") }.padding(.vertical, 12) } }
     func marca(_ s: Sobra, _ n: String) -> some View { Toggle("", isOn: Binding(get: { C.sobran.contains(s) }, set: { if $0 { C.sobran.insert(s) } else { C.sobran.remove(s) } })).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Borrar \(n)") }
     func fecha(_ c: Copia) -> String { c.m.map { $0.fecha.prefix(10).split(separator: "-").reversed().joined(separator: "/") } ?? "" }
-    func cabecera(_ l: [String]) -> some View { GridRow { ForEach(l, id: \.self) { Text($0).font(.system(size: 12*ESC, weight: .semibold)).foregroundColor(GRIS) } } }
+    func cabecera(_ l: [String]) -> some View { GridRow { ForEach(l, id: \.self) { Text($0).fixedSize().font(.system(size: 12*ESC, weight: .semibold)).foregroundColor(GRIS) } } }
     var raya: some View { LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal) }
-    var personas: some View { Grid(alignment: .leading, horizontalSpacing: 20*ESC, verticalSpacing: 8*ESC) { cabecera(["Persona", "Última vez", "Partes y memoria", "Formación", "Subir cursos", "Ver notas", "Crear usuarios"] + (manda ? ["Dar permisos", ""] : [""]))
-        ForEach(C.gente) { p in raya; GridRow { Text(p.correo).lineLimit(1).truncationMode(.middle).help(p.correo).frame(minWidth: 190*ESC, alignment: .leading); Text(p.visto.map(diaDe) ?? "Sin entrar").fixedSize()
+    var personas: some View { Grid(alignment: .leading, horizontalSpacing: 16*ESC, verticalSpacing: 8*ESC) { cabecera(["Persona", "Última vez", "Partes y\nmemoria", "Formación", "Subir\ncursos", "Ver\nnotas", "Crear\nusuarios", "Inventario\nsanitario"] + (manda ? ["Dar\npermisos", ""] : [""]))
+        ForEach(C.gente) { p in raya; GridRow { Text(p.correo).lineLimit(1).truncationMode(.middle).help(p.correo).frame(minWidth: 150*ESC, alignment: .leading); Text(p.visto.map(diaDe) ?? "Sin entrar").fixedSize()
             let fijo = p.admin || p.yo && manda ? "Administrador, con acceso a todo" : manda ? "" : p.yo ? "Tu cuenta. Tus permisos los cambia el administrador" : p.gestor ? "También da permisos. Los suyos los cambia el administrador" : ""
-            if !fijo.isEmpty { Text(fijo).gridCellColumns(manda ? 7 : 6) } else { casilla(p, \.partes, "Partes y memoria"); casilla(p, \.formacion, "Formación"); casilla(p, \.cursos, "Subir cursos"); casilla(p, \.notas, "Ver notas"); casilla(p, \.altas, "Crear usuarios"); if manda { casilla(p, \.gestor, "Dar permisos") }
-                Button("Quitar todo") { var q = p; q.partes = false; q.formacion = false; q.cursos = false; q.notas = false; q.altas = false; q.gestor = false; C.pon(q) }.buttonStyle(Enlace()).disabled(!p.algo) } } } } }
+            if !fijo.isEmpty { Text(fijo).gridCellColumns(manda ? 8 : 7) } else { casilla(p, \.partes, "Partes y memoria"); casilla(p, \.formacion, "Formación"); casilla(p, \.cursos, "Subir cursos"); casilla(p, \.notas, "Ver notas"); casilla(p, \.altas, "Crear usuarios"); casilla(p, \.inventario, "Inventario sanitario"); if manda { casilla(p, \.gestor, "Dar permisos") }
+                Button("Quitar todo") { var q = p; q.partes = false; q.formacion = false; q.cursos = false; q.notas = false; q.altas = false; q.inventario = false; q.gestor = false; C.pon(q) }.fixedSize().buttonStyle(Enlace()).disabled(!p.algo) } } } } }
     func casilla(_ p: Persona, _ k: WritableKeyPath<Persona, Bool>, _ t: String) -> some View { Toggle("", isOn: Binding(get: { p[keyPath: k] }, set: { var q = p; q[keyPath: k] = $0; C.pon(q) })).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("\(t): \(p.correo)") }
     @ViewBuilder func copia(_ e: EstadoCopia) -> some View {
         if !e.activa { gris("Sin activar. Es aparte de lo compartido: si la activas, los partes y el histórico que cada persona meta en su ordenador se cifran antes de subirlos y solo se pueden abrir con una clave que tendrás tú. Ni Google ni los demás usuarios pueden leerlos."); gris("Llevan datos personales y de salud. Antes de activarla, confirma con la agrupación o el ayuntamiento que se pueden guardar en Firebase."); Button("Activar la copia…") { C.activa() }.buttonStyle(Boton()) }

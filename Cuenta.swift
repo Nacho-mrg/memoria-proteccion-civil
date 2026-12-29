@@ -32,7 +32,8 @@ final class Cuenta: @unchecked Sendable {
         #endif
     }
     static func malPin(_ p: String) -> String? { if !p.hay(#"^[0-9]{6}$"#) { return "El PIN tiene que tener 6 cifras." }; return Set(p).count == 1 || "01234567890".contains(p) || "09876543210".contains(p) ? "Ese PIN es demasiado fácil. Elige otro." : nil }
-    static func malClave(_ c: String) -> String? { c.count < MINIMO ? "La contraseña nueva tiene que tener al menos \(MINIMO) caracteres." : nil }
+    static let INICIAL = "12345678prote"      // la de todas las cuentas creadas desde la aplicación. Hay que cambiarla al entrar
+    static func malClave(_ c: String) -> String? { c == INICIAL ? "Esa es la contraseña inicial de todas las cuentas. Pon otra que solo sepas tú." : c.count < MINIMO ? "La contraseña nueva tiene que tener al menos \(MINIMO) caracteres." : nil }
 
     // MARK: Firebase
     private func pide(_ u: String, _ metodo: String, _ cuerpo: Data?, _ t: Double) async throws -> (Data, Int) {
@@ -47,6 +48,13 @@ final class Cuenta: @unchecked Sendable {
         guard let u = r["localId"] as? String, Caja.uidBueno(u), let i = r["idToken"] as? String, let f = r["refreshToken"] as? String else { throw Malo(texto: "El servicio de cuentas ha respondido algo que no se entiende.") }; return (u, r["email"] as? String ?? correo, i, f) }
     /// Cuenta nueva para otra persona. No cambia la sesión de quien la crea; quita la deshace si luego falla algo
     func alta(_ correo: String, _ clave: String) async throws -> (uid: String, quita: () async -> Void) { let r = try await cuentas("signUp", ["email": correo, "password": clave, "returnSecureToken": true]); guard let u = r["localId"] as? String, Caja.uidBueno(u), let i = r["idToken"] as? String else { throw Malo(texto: "El servicio de cuentas ha respondido algo que no se entiende.") }; return (u, { _ = try? await self.cuentas("delete", ["idToken": i]) }) }
+    /// Cuáles de estos correos ya no tienen cuenta. Firebase no deja preguntarlo, así que se intenta crear cada una con una contraseña que nunca acepta: si la cuenta existe, lo dice.
+    /// propio: un correo que seguro que existe. Si con él no contesta eso, se prueba con una contraseña válida y, si llega a crearse, se borra en el acto
+    func borradas(_ correos: [String], propio: String) async throws -> [String] { enum Hay { case si, corta, creada(String) }
+        func existe(_ c: String, _ clave: String) async throws -> Hay { do { return .creada(try await cuentas("signUp", ["email": c, "password": clave, "returnSecureToken": true])["idToken"] as? String ?? "") } catch let e as Malo { if e.codigo == "EMAIL_EXISTS" { return .si }; if ["WEAK_PASSWORD", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS", "MISSING_PASSWORD"].contains(e.codigo) { return .corta }; throw e } }
+        var claro = false, fuera: [String] = []; if case .si = try await existe(propio, "1") { claro = true }
+        for c in correos { var r = try await existe(c, "1"); if case .corta = r, !claro { r = try await existe(c, SymmetricKey(size: .bits192).withUnsafeBytes { Data($0).base64EncodedString() } + "aA1!"); if case .corta = r { throw Malo(texto: "Firebase no deja comprobar qué cuentas existen.") } }
+            if case .si = r { continue }; if case .creada(let i) = r { do { _ = try await cuentas("delete", ["idToken": i]) } catch { _ = try await cuentas("delete", ["idToken": i]) } }; fuera.append(c) }; return fuera }
     enum Nube { case hay(Huella), no, nose }
     private func nube(_ uid: String, _ id: String) -> String { let t = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._"))) ?? ""; return "\(base ?? conf.pines)/pines/\(uid).json?auth=\(t)" }
     private func leePin(_ uid: String, _ id: String) async -> Nube { guard let (d, n) = try? await pide(nube(uid, id), "GET", nil, 8), n == 200 else { return .nose }
@@ -93,7 +101,7 @@ final class Cuenta: @unchecked Sendable {
     func arrancar() async -> Respuesta { pantallaPin() }
     func entrar(_ c: String, _ clave: String, olvidado: Bool) async -> Respuesta { await con { let c = c.trimmingCharacters(in: .whitespacesAndNewlines); if c.isEmpty || clave.isEmpty { return Respuesta(error: "Escribe el correo y la contraseña.") }
         let r = try await firma(c, clave), u = (try await cuentas("lookup", ["idToken": r.id])["users"] as? [[String: Any]])?.first ?? [:], cambio = (u["passwordUpdatedAt"] as? NSNumber)?.doubleValue ?? 0, alta = Double(u["createdAt"] as? String ?? "") ?? 0
-        var x = Entrando(uid: r.uid, correo: r.correo, clave: clave, refresco: r.refresco, id: r.id, olvidado: olvidado, cambiar: cambio > 0 && cambio - alta < 5000)      // sigue con la contraseña que le dio el administrador
+        var x = Entrando(uid: r.uid, correo: r.correo, clave: clave, refresco: r.refresco, id: r.id, olvidado: olvidado, cambiar: clave == Self.INICIAL || cambio > 0 && cambio - alta < 5000)      // sigue con la contraseña que le dio el administrador
         if case .hay(let h) = await leePin(r.uid, r.id) { x.pin = h }; s = x; return try sigue() } }
     func olvidada(_ c: String) async -> Respuesta { await con { let c = c.trimmingCharacters(in: .whitespacesAndNewlines); if c.isEmpty { return Respuesta(error: "Escribe tu correo arriba y vuelve a pulsar.") }
         do { _ = try await cuentas("sendOobCode", ["requestType": "PASSWORD_RESET", "email": c]) } catch let e as Malo where e.codigo == "EMAIL_NOT_FOUND" {}

@@ -50,7 +50,7 @@ Con «Informe de un periodo…» se hace la misma memoria solo de un mes, un tri
 
 ### Avisos
 
-Aquí sale lo que conviene comprobar: horas imposibles, posibles duplicados, fechas dudosas, partes que no cuadran con el histórico o que no se han podido leer. Puedes filtrar por tipo, abrir el parte y marcar cada aviso como revisado. Marcarlo no cambia ninguna cifra: solo deja de salir en la lista. En el Excel de control siguen estando todos, en la hoja «A revisar», con los revisados señalados.
+Aquí sale lo que conviene comprobar: horas imposibles, posibles duplicados, fechas dudosas, partes que no cuadran con el histórico o que no se han podido leer. Puedes filtrar por tipo y por sanitario o general, abrir el parte y marcar cada aviso como revisado. Marcarlo no cambia ninguna cifra: solo pasa a «Revisados», desde donde se puede devolver a sin revisar. En el Excel de control siguen estando todos, en la hoja «A revisar», con los revisados señalados.
 
 ![Pestaña de avisos](capturas/avisos.png)
 
@@ -114,9 +114,9 @@ Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: t
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona con cuenta, haya entrado ya o no, con seis casillas: partes y memoria, formación, subir cursos, ver notas, crear usuarios y dar permisos. «Quitar todo» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona con cuenta, haya entrado ya o no, con siete casillas: partes y memoria, formación, subir cursos, ver notas, crear usuarios, inventario sanitario y dar permisos. «Quitar todo» la deja sin acceso.
 
-Quien puede dar permisos cambia las cinco primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia las seis primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -124,9 +124,19 @@ Los permisos de formación los comprueba Firebase. También el de los partes com
 
 ### Usuarios nuevos
 
-Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Administración» escribe el correo y la aplicación enseña una sola vez una contraseña provisional, que la persona cambia al entrar. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
+Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Administración» escribe el correo y la aplicación crea la cuenta con la contraseña inicial, que es la misma para todas y sale en pantalla. La persona tiene que poner la suya la primera vez que entra. Hasta entonces, cualquiera que sepa su correo podría entrar con la inicial: conviene que lo haga cuanto antes. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
 
 Si ya había una cuenta con ese correo, solo el administrador puede autorizarla. Una cuenta creada por otro camino no puede guardar nada ni sale en la lista hasta que se autoriza.
+
+### Cuentas borradas
+
+Las cuentas se borran en Firebase (Authentication). Después, cuando el administrador pulsa «Recargar» en «Administración», la aplicación comprueba qué cuentas siguen existiendo y quita de la lista las que ya no están, con sus permisos y su PIN. Las notas de los test se conservan.
+
+### Inventario sanitario
+
+En «Inventario sanitario» se elige el Excel del almacén y se ve por grupos, con buscador y con filtros para lo caducado, lo que caduca en tres meses y lo que urge reponer. El Excel necesita una fila de títulos con «Material» y, al lado, «Unidad», «Caducidad» o «Urge». Puede tener varias tablas en la misma hoja, cada una con su título encima.
+
+El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Inventario sanitario». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
 
 ### Partes e histórico en la nube
 
