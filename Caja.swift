@@ -169,10 +169,11 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State private var a
         case .recupera: return Hoja(t: "Escribe tu PIN", p: "Tu contraseña ha cambiado. Para volver a abrir lo guardado en este equipo hace falta el PIN que usabas aquí.", c: [("PIN", 2)], boton: "Continuar")
         case .danada: return Hoja(t: "No se puede abrir lo que hay guardado", p: "El archivo con la llave falta, está dañado o se ha modificado desde fuera.") } }
     var body: some View { let h = hoja
+        GeometryReader { g in HStack(spacing: 0) { VStack(alignment: .leading, spacing: 8) { Spacer(); Text("Protección Civil Guadarrama").font(.system(size: 26*ESC, weight: .semibold)); Text("Formación, inventario y memoria de la agrupación").foregroundColor(Color(0xc9d3ec)) }.foregroundColor(.white).padding(36).frame(width: g.size.width*0.38, alignment: .leading).frame(maxHeight: .infinity).background(MARINO); NARANJA.frame(width: 4)
         VStack(spacing: 12) {
-            Logo(alto: 210).padding(.bottom, 8)
-            Text(h.t).font(.system(size: 24*ESC, weight: .semibold)).foregroundColor(AZUL).multilineTextAlignment(.center)
-            if !h.p.isEmpty { Text(h.p).font(.system(size: 14*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC).fixedSize(horizontal: false, vertical: true) }
+            Logo(alto: 120).padding(.bottom, 8)
+            Text(h.t).font(.system(size: 21*ESC, weight: .semibold)).multilineTextAlignment(.center)
+            if !h.p.isEmpty { Text(h.p).font(.system(size: 14*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 420*ESC).fixedSize(horizontal: false, vertical: true) }
             if C.paso == .preparando { ProgressView().controlSize(.small) }
             if !h.c.isEmpty { VStack(alignment: .leading, spacing: 5) { casilla(h.c[0], $a, 0); if h.c.count > 1 { VStack(alignment: .leading, spacing: 5) { casilla(h.c[1], $b, 1) }.padding(.top, 7) } }.frame(width: 300*ESC).padding(.top, 4)
                 Button(h.boton, action: envia).buttonStyle(Boton(lleno: true)).padding(.top, 4) }
@@ -184,8 +185,8 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State private var a
                 case .recupera: enlace("No me acuerdo: empezar de cero…") { borrar = true }
                 case .danada: Button("Borrar lo guardado y empezar de cero…") { borrar = true }.buttonStyle(Boton(rojo: true)); enlace("Entrar con otra cuenta") { pide { $0.otraCuenta("") } }
                 default: EmptyView() } }.padding(.top, 2)
-            if hecho.isEmpty { Text(error.isEmpty ? " " : error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 480*ESC).fixedSize(horizontal: false, vertical: true) } else { Text(hecho).foregroundColor(AZUL).multilineTextAlignment(.center).frame(maxWidth: 480*ESC).fixedSize(horizontal: false, vertical: true) }
-        }.font(.system(size: 14*ESC)).disabled(espera).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).onAppear(perform: prepara).onChange(of: C.paso) { _ in prepara() }
+            if hecho.isEmpty { Text(error.isEmpty ? " " : error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 420*ESC).fixedSize(horizontal: false, vertical: true) } else { Text(hecho).foregroundColor(AZUL).multilineTextAlignment(.center).frame(maxWidth: 420*ESC).fixedSize(horizontal: false, vertical: true) }
+        }.font(.system(size: 14*ESC)).disabled(espera).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity) } }.onAppear(perform: prepara).onChange(of: C.paso) { _ in prepara() }
         .alert("¿Borrar lo guardado y empezar de cero?", isPresented: $borrar) { Button("Borrar todo", role: .destructive) { pide { await $0.empieza() } }; Button("Cancelar", role: .cancel) {} } message: { Text("Se borran las copias de los partes, el histórico y las cifras corregidas a mano que esta cuenta tiene en este equipo. Tus carpetas originales, tu Excel y las memorias ya guardadas no se tocan.") } }
     @ViewBuilder func casilla(_ c: (String, Int), _ v: Binding<String>, _ n: Int) -> some View {
         Text(c.0).font(.system(size: 13*ESC, weight: .semibold))

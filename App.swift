@@ -14,6 +14,7 @@ struct Hecho { var word: URL, pdf: URL, excel: URL }
 final class Modelo: ObservableObject {
     @Published var carpeta: URL?
     @Published var A: Analisis?
+    @Published var delante = false       // se está viendo la memoria; si no, espera en el menú
     @Published var man = Manual()
     @Published var avance = 0.0
     @Published var ocupado = false
@@ -40,7 +41,7 @@ final class Modelo: ObservableObject {
     private var de: String?      // de qué cuenta es lo que se ve
     @MainActor func entra() { if de != Cerrojo.uno.uid { A = nil; leida = nil; man = Manual(); usado = Manual(); carpeta = nil; destino = nil; portada = { nil }; word = nil; pdf = nil; excel = nil; informe = nil; revisados = []; error = ""; nube = [] }; de = Cerrojo.uno.uid; Centro.uno.alCambiar = { [weak self] in await self?.miraNube() }; recargar() }
     /// Lo compartido: la lista, y el histórico, que se añade solo cada vez que cambia
-    @MainActor func miraNube() async { let u = Cerrojo.uno.uid, F = Centro.uno; func sigue() -> Bool { Cerrojo.uno.paso == .abierta && Cerrojo.uno.uid == u }; guard F.acc?.partes == true else { nube = []; return recargar() }
+    @MainActor func miraNube() async { let u = Cerrojo.uno.uid, F = Centro.uno; func sigue() -> Bool { Cerrojo.uno.paso == .abierta && Cerrojo.uno.uid == u }; guard F.acc?.partes == true else { nube = []; A = nil; return recargar() }
         let l = (try? await F.nube.comunes()) ?? []; guard sigue() else { return }; nube = l.filter { !$0.danada }; recargar(); guard nube.contains(where: { $0.esHist && $0.aqui == nil }), !histAlterado, !ocupado, let x = try? await F.nube.historicoComun(), sigue(), !ocupado else { return }
         do { hist = try Historico.meterNube(x); recombinar() } catch { self.error = "No se ha podido usar el histórico de la nube. \(error.localizedDescription)" } }
     @MainActor func abrir(_ x: Comun) { guard !ocupado else { return }; let u = Cerrojo.uno.uid; error = ""; avance = 0; ocupado = true; bajando = true; ocupa(true)
@@ -65,7 +66,7 @@ final class Modelo: ObservableObject {
     }
     @MainActor func meterHistorico(_ u: URL) {
         do { hist = try Historico.meter(u); histAlterado = false; error = ""; recombinar(); Centro.uno.copia() } catch { self.error = "No se ha añadido el histórico. " + error.localizedDescription } }
-    func quitarHistorico() { Historico.quitar(); hist = nil; histAlterado = false; error = "" }
+    func quitarHistorico() { Historico.quitar(); hist = nil; histAlterado = false; error = ""; recombinar() }
     func quitarAlteradas() { Almacen.quitaAlteradas(); recargar() }
     private func recombinar() { if A != nil, let l = leida { A = combinar(l, hist, excluir: man.sinGente == true) } }
     /// Contar o no los servicios del histórico en los que no consta ningún asistente
@@ -77,7 +78,7 @@ final class Modelo: ObservableObject {
     /// Memoria de un año solo con el histórico, sin carpeta de partes
     func abrir(anio: Int) { guard !ocupado else { return }; var a = Analisis(); a.anio = anio; carpeta = nil; portada = { nil }; destino = nil; error = ""; word = nil; pdf = nil; excel = nil; poner(a) }
     private func poner(_ a: Analisis) { leida = a; do { man = try cargarManual(a.anio) } catch { man = Manual(); self.error = "Las cifras corregidas a mano de \(a.anio) se han modificado desde fuera de la aplicación y no se usan. Vuelve a escribirlas." }; usado = man; informe = nil
-        revisados = Set((try? Caja.lee("revisados_\(a.anio)")).flatMap { $0 }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []); A = combinar(a, hist, excluir: man.sinGente == true) }
+        revisados = Set((try? Caja.lee("revisados_\(a.anio)")).flatMap { $0 }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []); A = combinar(a, hist, excluir: man.sinGente == true); delante = true }
     func quitar(_ f: Ficha) { Almacen.quita(f); error = ""; recargar() }
     /// lee devuelve lo leído y si ya estaba guardado
     @MainActor private func leer(_ u: URL, _ lee: @escaping (@escaping (Double) -> Void) throws -> (Analisis, Bool), portada p: @escaping () -> Data?, destino d: URL?, despues: @escaping (Analisis) -> Void) {
@@ -166,12 +167,12 @@ struct Vista: View {
     func ant(_ k: WritableKeyPath<Anterior, Int?>) -> Binding<Int?> {
         Binding(get: { M.man.anterior?[keyPath: k] }, set: { var x = M.man.anterior ?? Anterior(); x[keyPath: k] = $0; M.man.anterior = x == Anterior() ? nil : x }) }
     var texto: Binding<String> { Binding(get: { M.man.meses["\(mesTexto)"]?.texto ?? "" }, set: { var x = M.man.meses["\(mesTexto)"] ?? MesManual(); x.texto = $0.isEmpty ? nil : $0; M.man.meses["\(mesTexto)"] = x == MesManual() ? nil : x }) }
-    @State private var bajo = false; @State private var ancho = false      // caben dos columnas
+    @State private var ancho = false      // caben dos columnas
     var body: some View {
-        GeometryReader { g in let e = escala(g.size), _ = (ESC = e); VStack(spacing: 0) { Group {
-            if C.paso != .abierta && !suelta { Bloqueo() } else if F.donde == .formacion { VistaFormacion() } else if F.donde == .inventario { VistaInventario() } else if F.donde == .admin { VistaAdmin() } else if F.acc?.partes != true { sinPartes } else if let A = M.A { resultado(A) } else { inicio } }.id(e)
-            Pie(esc: e)
-        }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280; bajo = g.size.height < 720 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280; bajo = $0.height < 720 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
+        GeometryReader { g in let e = escala(g.size), _ = (ESC = e), mem = M.A != nil && M.delante && F.donde == .inicio && F.acc?.partes == true, dentro = C.paso == .abierta || suelta; HStack(spacing: 0) { if dentro && !mem { Lateral(M: M).id(e) }; VStack(spacing: 0) { Group {
+            if C.paso != .abierta && !suelta { Bloqueo() } else if F.donde == .formacion { VistaFormacion() } else if F.donde == .inventario { VistaInventario() } else if F.donde == .admin { VistaAdmin() } else if mem, let A = M.A { resultado(A) } else { inicio } }.id(e)
+            Pie(esc: e, completo: mem)
+        } }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
         .onDrop(of: [.fileURL], isTargeted: $encima) { p in
             _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { if F.donde == .inventario, u.pathExtension.lowercased() == "xlsx" { F.mete(u) } else { M.abrir(u) } } } }; return true }
         .onOpenURL { M.abrir($0) }
@@ -182,75 +183,43 @@ struct Vista: View {
     }
     /// El último mes con datos
     var ultimo: Periodo { Periodo.mes[((1...12).last { m in M.A.map { !final($0, m, M.man).vacio } ?? false } ?? 1) - 1] }
-    /// Menú principal: lo que puede usar cada persona. La memoria va debajo, en su recuadro
-    @ViewBuilder var menu: some View { if let a = F.acc, a.formacion || a.inventario == true || a.gestor == true || a.altas == true { HStack(spacing: 12) {
-        if a.formacion { Entrada(t: "Centro de formación", p: "Material y test de cada mes") { F.abreFormacion() } }
-        if a.inventario == true { Entrada(t: "Inventario sanitario", p: "Existencias y caducidades") { F.abreInventario() } }
-        if a.gestor == true || a.altas == true { Entrada(t: "Administración", p: a.admin ? "Usuarios, permisos y nube" : a.gestor == true ? "Permisos de cada persona" : "Usuarios nuevos") { F.abreAdmin() } } }.frame(maxWidth: 760*ESC).disabled(F.espera) } }
-    /// Quien no tiene permiso de partes: solo lo demás, o nada
-    var sinPartes: some View { VStack(spacing: 14) { Logo(alto: bajo ? 170 : 210).padding(.bottom, 8); menu
-        if let a = F.acc { if !(a.formacion || a.inventario == true) || a.error != nil { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Administración»." : a.altas == true ? "Puedes crear usuarios en «Administración»." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).font(.system(size: 15*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 480*ESC); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) } } else { Text("Abriendo…").font(.system(size: 15*ESC)).foregroundColor(GRIS) }
-    }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity) }
-    /// Si no cabe todo, se desplaza
-    var inicio: some View {
-        GeometryReader { g in ScrollView { VStack(spacing: 12) {
-            Logo(alto: bajo ? 104 : hayLista && M.hist != nil ? 92 : hayLista ? 130 : M.hist != nil ? 150 : 210).padding(.bottom, 4); menu
-            VStack(spacing: 8) { Text(M.bajando ? "Descargando los partes…" : M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 22*ESC, weight: .semibold)).foregroundColor(AZUL)
-                if M.ocupado {
-                    HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*ESC*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320*ESC, height: 6*ESC); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44*ESC, alignment: .leading) }.padding(.vertical, 6)
-                } else {
-                    Text("Para hacer la memoria. Vale con los partes ordenados por meses o todos sueltos; después podrás guardarla en Word y con su Excel de control.").font(.system(size: 14*ESC)).foregroundColor(GRIS).multilineTextAlignment(.center).frame(maxWidth: 560*ESC).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) { Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)); if M.hist == nil { Button("Añadir histórico en Excel…", action: elegirHistorico).buttonStyle(Boton()) } }.font(.system(size: 15*ESC)).padding(.top, 6)
-                } }.padding(bajo || hayLista && M.hist != nil ? 16 : 24).frame(maxWidth: 760*ESC).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6])))
-            if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).multilineTextAlignment(.center).frame(maxWidth: 760*ESC).fixedSize(horizontal: false, vertical: true) }
-            if M.alteradas > 0 && !M.ocupado { alterado(M.alteradas == 1 ? "Una carpeta guardada se ha modificado desde fuera de la aplicación y no se usa." : "\(M.alteradas) carpetas guardadas se han modificado desde fuera de la aplicación y no se usan.", M.quitarAlteradas) }
-            if M.histAlterado && !M.ocupado { alterado("El histórico se ha modificado desde fuera de la aplicación y no se usa. Quítalo y vuelve a añadir el Excel.", M.quitarHistorico) }
-            if !partesNube.isEmpty && !M.ocupado { enNube }
-            if !M.locales.isEmpty && !M.ocupado { lista }
-            if let h = M.hist, !M.ocupado { historico(h) }
-        }.padding(20).frame(maxWidth: .infinity, minHeight: g.size.height) } }.padding(2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.frame(maxWidth: 760*ESC).fixedSize(horizontal: false, vertical: true) }
-    var hayLista: Bool { !(M.locales.isEmpty && partesNube.isEmpty) && !M.ocupado }
+    /// Inicio: a la izquierda, lo que hay que atender; a la derecha, la memoria
+    var inicio: some View { let a = F.acc, partes = a?.partes == true, pend = a?.formacion == true || a?.inventario == true
+        return GeometryReader { g in let w = min(g.size.width - 60, 1240*ESC), dos = partes && pend, uno = min(w, 760*ESC); ScrollView { VStack(alignment: .leading, spacing: 0) {
+            Text("Inicio").font(.system(size: 21*ESC, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(hoy).foregroundColor(GRIS).padding(.top, 2)
+            if let a { if a.error != nil || !partes && !pend { VStack(alignment: .leading, spacing: 10) { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Personas»." : a.altas == true ? "Puedes crear usuarios en «Personas»." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) }.padding(.top, 18) } } else { Text("Abriendo…").foregroundColor(GRIS).padding(.top, 18) }
+            HStack(alignment: .top, spacing: 36) { if pend { pendiente.frame(width: dos ? (w - 36)/2.25 : uno) }; if partes { memoria.frame(width: dos ? (w - 36)*1.25/2.25 : uno) } }.padding(.top, 22)
+        }.padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 30).frame(maxWidth: .infinity, alignment: .leading) } } }
+    var hoy: String { let t = Date().formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "es_ES"))); return t.prefix(1).uppercased() + t.dropFirst() }
+    var pendiente: some View { VStack(alignment: .leading, spacing: 0) { titulo("Pendiente").padding(.bottom, 6)
+        ForEach(F.pendiente) { x in Button { F.va(x) } label: { VStack(spacing: 0) { HStack(spacing: 14) { VStack(alignment: .leading, spacing: 1) { Text(x.t).fontWeight(.semibold); Text(x.p).font(.system(size: 12.5*ESC)).foregroundColor(GRIS) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Estado(t: x.e, c: x.c) }.padding(.vertical, 11*ESC).padding(.trailing, 8); LINEA.frame(height: 1) }.contentShape(Rectangle()) }.buttonStyle(.plain).disabled(F.espera) }
+        if let t = F.sinMirar ?? (F.pendiente.isEmpty ? "No tienes nada pendiente." : nil) { Text(t).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true).padding(.vertical, 10) } }.frame(maxWidth: .infinity, alignment: .leading) }
+    /// La carpeta del año, lo de la nube, lo guardado y el histórico
+    var memoria: some View { VStack(alignment: .leading, spacing: 0) { titulo("Memoria anual").padding(.bottom, 12)
+        VStack(alignment: .leading, spacing: 6) { Text(M.bajando ? "Descargando los partes…" : M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 16*ESC, weight: .semibold))
+            if M.ocupado { HStack(spacing: 12) { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: g.size.width*M.avance).animation(.linear(duration: 0.25), value: M.avance) } }.frame(height: 6*ESC); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44*ESC, alignment: .leading) }.padding(.vertical, 6) } else {
+                nota("Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y con su Excel de control.")
+                HStack(spacing: 8) { Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)); if M.hist == nil { Button("Añadir histórico en Excel…", action: elegirHistorico).buttonStyle(Boton()) } }.fixedSize().padding(.top, 6) }
+        }.padding(.horizontal, 20).padding(.vertical, 18).frame(maxWidth: .infinity, alignment: .leading).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(encima ? NARANJA : Color(0xb4bfd2), style: StrokeStyle(lineWidth: 1.5, dash: encima ? [] : [5, 4])))
+        if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true).padding(.top, 10) }
+        if !M.ocupado {
+            if M.alteradas > 0 { alterado(M.alteradas == 1 ? "Una carpeta guardada se ha modificado desde fuera de la aplicación y no se usa." : "\(M.alteradas) carpetas guardadas se han modificado desde fuera de la aplicación y no se usan.", M.quitarAlteradas) }
+            if M.histAlterado { alterado("El histórico se ha modificado desde fuera de la aplicación y no se usa. Quítalo y vuelve a añadir el Excel.", M.quitarHistorico) }
+            if !partesNube.isEmpty { enNube.padding(.top, 22) }; if !M.locales.isEmpty { lista.padding(.top, 22) }; if let h = M.hist { historico(h).padding(.top, 22) } } }.frame(maxWidth: .infinity, alignment: .leading) }
+    func nota(_ t: String) -> some View { Text(t).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true) }
+    func parte(_ t: String) -> some View { Text(t).font(.system(size: 15*ESC, weight: .semibold)) }
+    func alterado(_ t: String, _ f: @escaping () -> Void) -> some View { HStack(spacing: 12) { NARANJA.frame(width: 4); Text(t).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Button("Quitar", action: f).buttonStyle(Boton()) }.fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
     var partesNube: [Comun] { M.nube.filter { !$0.esHist } }
-    var enNube: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("En la nube").font(.system(size: 16*ESC, weight: .semibold))
-            Text("Los partes que comparte el administrador. Se descargan al abrirlos y quedan cifrados en este equipo.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 0) { ForEach(partesNube) { x in
-                if x.id != partesNube.first?.id { LINEA.frame(height: 1) }
-                HStack(spacing: 10) {
-                    Button { M.abrir(x) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(x.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Partes de \(String(x.anio ?? 0)), \(plural(x.n, "archivo", "archivos")). Último cambio, \(x.dia). \(x.aqui != nil ? "Ya está en este equipo." : M.guardadas.contains { $0.nube == x.id } ? "Hay cambios por descargar." : "Sin descargar.")").font(.system(size: 12*ESC)).foregroundColor(GRIS).lineLimit(1) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
-                    Button("Abrir") { M.abrir(x) }.buttonStyle(Boton())
-                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } }.overlay(PANEL)
-        }.frame(maxWidth: 760*ESC).padding(.top, 14) }
-    var lista: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Carpetas guardadas").font(.system(size: 16*ESC, weight: .semibold))
-            Text("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            ScrollView { VStack(spacing: 0) { ForEach(M.locales) { f in
-                if f.id != M.locales.first?.id { LINEA.frame(height: 1) }
-                HStack(spacing: 10) {
-                    Button { M.abrir(f) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(f.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12*ESC)).foregroundColor(GRIS) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain).help(f.origen)
-                    Button("Abrir") { M.abrir(f) }.buttonStyle(Boton()); Button("Quitar") { quitar = f }.buttonStyle(Boton())
-                }.padding(.vertical, 7*ESC).padding(.leading, 14).padding(.trailing, 12) } } }.frame(maxHeight: min(CGFloat(M.locales.count) * 49, M.hist == nil ? 196 : 147)*ESC).overlay(PANEL)
-        }.frame(maxWidth: 760*ESC).padding(.top, 14)
-        .alert("¿Quitar «\(quitar?.nombre ?? "")» de la aplicación?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { f in Button("Quitar", role: .destructive) { M.quitar(f) }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Se borra la copia guardada aquí. La carpeta original no se toca.") }
-    }
-    func historico(_ h: Historico) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Histórico de la aplicación").font(.system(size: 16*ESC, weight: .semibold))
-            Text("Completa la memoria de cada carpeta sin contar dos veces lo que ya está en los partes.").font(.system(size: 13*ESC)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) { Text("\(miles(h.filas.count)) servicios, de \(String(h.anios.last!)) a \(String(h.anios.first!))").fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Añadido el \(h.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12*ESC)).foregroundColor(GRIS) }.help(h.archivo)
-                Spacer()
-                Menu("Memoria sin partes") { ForEach(h.anios, id: \.self) { a in Button("Año \(String(a))") { M.abrir(anio: a) } } }.menuStyle(.borderlessButton).fixedSize().foregroundColor(AZUL).help("Hace la memoria de un año solo con el histórico")
-                Button("Actualizar…", action: elegirHistorico).buttonStyle(Boton()); Button("Quitar") { quitarH = true }.buttonStyle(Boton())
-            }.padding(.vertical, 8*ESC).padding(.leading, 14).padding(.trailing, 12).overlay(PANEL)
-        }.frame(maxWidth: 760*ESC).padding(.top, 6)
-        .alert("¿Quitar el histórico de la aplicación?", isPresented: $quitarH) { Button("Quitar", role: .destructive) { M.quitarHistorico() }; Button("Cancelar", role: .cancel) {} } message: { Text("Se borra la copia guardada aquí. Tu Excel no se toca.") }
-    }
+    func ficha(_ t: String, _ p: String, _ ayuda: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { HStack { VStack(alignment: .leading, spacing: 1) { Text(t).fontWeight(.semibold); Text(p).font(.system(size: 12.5*ESC)).foregroundColor(GRIS) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }.contentShape(Rectangle()) }.buttonStyle(.plain).help(ayuda) }
+    var enNube: some View { VStack(alignment: .leading, spacing: 4) { parte("En la nube"); nota("Los partes que comparte el administrador. Se descargan al abrirlos y quedan cifrados en este equipo.")
+        ForEach(partesNube) { x in HStack(spacing: 8) { ficha(x.nombre, "Partes de \(String(x.anio ?? 0)), \(plural(x.n, "archivo", "archivos")). Último cambio, \(x.dia). \(x.aqui != nil ? "Ya está en este equipo." : M.guardadas.contains { $0.nube == x.id } ? "Hay cambios por descargar." : "Sin descargar.")", "") { M.abrir(x) }; Button("Abrir") { M.abrir(x) }.buttonStyle(Boton()) }.padding(.vertical, 8*ESC); LINEA.frame(height: 1) } } }
+    var lista: some View { VStack(alignment: .leading, spacing: 4) { parte("Carpetas guardadas"); nota("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.")
+        ForEach(M.locales) { f in HStack(spacing: 8) { ficha(f.nombre, "Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier: "es"))))", f.origen) { M.abrir(f) }; Button("Abrir") { M.abrir(f) }.buttonStyle(Boton()); Button("Quitar") { quitar = f }.buttonStyle(Boton()) }.padding(.vertical, 8*ESC); LINEA.frame(height: 1) } }
+        .alert("¿Quitar «\(quitar?.nombre ?? "")» de la aplicación?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { f in Button("Quitar", role: .destructive) { M.quitar(f) }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Se borra la copia guardada aquí. La carpeta original no se toca.") } }
+    func historico(_ h: Historico) -> some View { VStack(alignment: .leading, spacing: 4) { parte("Histórico de la aplicación"); nota("Completa la memoria de cada carpeta sin contar dos veces lo que ya está en los partes.")
+        VStack(alignment: .leading, spacing: 1) { Text("\(miles(h.filas.count)) servicios, de \(String(h.anios.last!)) a \(String(h.anios.first!))").fontWeight(.semibold); Text("Añadido el \(h.fecha.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12.5*ESC)).foregroundColor(GRIS) }.help(h.archivo).padding(.top, 8*ESC)
+        HStack(spacing: 8) { Menu("Memoria sin partes") { ForEach(h.anios, id: \.self) { a in Button("Año \(String(a))") { M.abrir(anio: a) } } }.fixedSize().help("Hace la memoria de un año solo con el histórico"); Button("Actualizar…", action: elegirHistorico).buttonStyle(Boton()); Button("Quitar") { quitarH = true }.buttonStyle(Boton()) }.padding(.vertical, 6*ESC); LINEA.frame(height: 1) }
+        .alert("¿Quitar el histórico de la aplicación?", isPresented: $quitarH) { Button("Quitar", role: .destructive) { M.quitarHistorico() }; Button("Cancelar", role: .cancel) {} } message: { Text("Se borra la copia guardada aquí. Tu Excel no se toca.") } }
     func elegirHistorico() { let p = NSOpenPanel(); p.canChooseFiles = true; p.allowedContentTypes = [UTType(filenameExtension: "xlsx") ?? .data]; p.prompt = "Usar este histórico"; if p.runModal() == .OK, let u = p.url { M.meterHistorico(u) } }
     func elegir() { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.prompt = "Usar esta carpeta"; if p.runModal() == .OK, let u = p.url { M.abrir(u) } }
     func cifra(_ n: Int, _ t: String, _ p: String, _ alerta: Bool = false, primera: Bool = false) -> some View {
@@ -273,7 +242,7 @@ struct Vista: View {
                 Button("Abrir PDF") { if let u = M.pdf { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.pdf == nil)
                 Button("Abrir Excel") { if let u = M.excel { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.excel == nil)
                 Button("Ver en Finder") { if let u = M.word { NSWorkspace.shared.activateFileViewerSelecting([u]) } }.buttonStyle(Boton()) } }
-                HStack(spacing: 8) { Button("Informe de un periodo…") { M.error = ""; M.informe = nil; periodo = true }.buttonStyle(Boton()); Button("‹ Atrás") { M.A = nil }.help("Volver al menú principal").buttonStyle(Boton()) } }.fixedSize()
+                HStack(spacing: 8) { Button("Informe de un periodo…") { M.error = ""; M.informe = nil; periodo = true }.buttonStyle(Boton()); Button("‹ Atrás") { M.delante = false; Centro.uno.miraPendiente() }.help("Volver al inicio").buttonStyle(Boton()) } }.fixedSize()
             }.fixedSize(horizontal: false, vertical: true)
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).padding(.top, 8) }
             HStack(spacing: 0) {
@@ -347,6 +316,24 @@ struct Vista: View {
         }
     }
 }
+let MARINO = Color(0x16264f), OJO = Color(0x94500a), BIEN = Color(0x23714a), FONDO = Color(0xf5f6f9)
+/// Un punto de color con su texto
+struct Estado: View { enum Clase { case mal, ojo, bien, nada }; var t: String, c: Clase
+    var body: some View { HStack(spacing: 6) { Circle().fill(c == .mal ? ROJO : c == .ojo ? NARANJA : c == .bien ? BIEN : Color(0xaab3c2)).frame(width: 8*ESC, height: 8*ESC); Text(t).foregroundColor(c == .mal ? ROJO : c == .ojo ? OJO : c == .bien ? BIEN : TINTA) }.font(.system(size: 12.5*ESC)).fixedSize() } }
+/// El menú de la izquierda: lo que puede usar cada persona (en Windows, #menu)
+struct Lateral: View { @ObservedObject var M: Modelo; @ObservedObject var F = Centro.uno; @ObservedObject var C = Cerrojo.uno
+    var body: some View { let a = F.acc; VStack(spacing: 0) {
+        Logo(alto: 36).padding(5).frame(width: 60*ESC).background(RoundedRectangle(cornerRadius: 8).fill(.white)).padding(.top, 14).padding(.bottom, 14)
+        Group { boton("Inicio", "house", F.donde == .inicio) { if F.donde == .inicio { F.miraPendiente() } else { F.inicio() }; M.delante = false }
+            if let x = M.A, a?.partes == true, !M.ocupado { boton("Memoria \(String(x.anio))", "doc.text", false) { F.sal { F.limpia(); F.donde = .inicio; M.delante = true } } }
+            if a?.formacion == true { boton("Formación", "book", F.donde == .formacion) { if F.donde != .formacion { F.sal { F.limpia(); F.abreFormacion() } } } }
+            if a?.inventario == true { boton("Inventario", "cross.case", F.donde == .inventario) { if F.donde != .inventario { F.sal { F.limpia(); F.abreInventario() } } } }
+            if a?.gestor == true || a?.altas == true { boton("Personas", "person", F.donde == .admin) { F.abreAdmin() } } }.disabled(F.espera)
+        Spacer(minLength: 8); boton("Ajustes", nil, false) { F.verAjustes = true }; boton("Bloquear", nil, false) { C.bloquear() }.disabled(C.ocupada).help("Pide el PIN para volver a entrar")
+    }.padding(.bottom, 8).frame(width: 92*ESC).frame(maxHeight: .infinity).background(MARINO).accessibilityElement(children: .contain).accessibilityLabel("Menú principal") }
+    func boton(_ t: String, _ i: String?, _ si: Bool, _ f: @escaping () -> Void) -> some View { Button(action: f) { VStack(spacing: 4) { if let i { Image(systemName: i).font(.system(size: 18*ESC)).frame(height: 22*ESC) }; Text(t).font(.system(size: 12.5*ESC, weight: si ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.85) }.padding(.vertical, 9*ESC).frame(maxWidth: .infinity) }.buttonStyle(DelMenu(si: si)).accessibilityAddTraits(si ? .isSelected : []) } }
+private struct DelMenu: ButtonStyle { var si: Bool; @State private var sobre = false; @Environment(\.isEnabled) var activo
+    func makeBody(configuration c: Configuration) -> some View { c.label.foregroundColor(si || sobre && activo ? .white : Color(0xc9d3ec)).background(Color.white.opacity(si ? 0.12 : sobre && activo ? 0.07 : 0)).overlay(alignment: .leading) { (si ? NARANJA : .clear).frame(width: 3) }.opacity(activo ? 1 : 0.55).contentShape(Rectangle()).onHover { sobre = $0 } } }
 struct UnevenBar: Shape { var lado = false      // redondeada solo en el extremo del dato
     func path(in r: CGRect) -> Path { let k = min(4, r.width/2, r.height); guard k > 0 else { return Path() }
         var p = Path(roundedRect: r, cornerRadius: k); p.addRect(lado ? CGRect(x: r.minX, y: r.minY, width: r.width-k, height: r.height) : CGRect(x: r.minX, y: r.minY+k, width: r.width, height: r.height-k)); return p } }

@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.1.4",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Diseño nuevo en toda la aplicación, menos en la vista de la memoria, que sigue igual.",
+   "El menú queda siempre a la izquierda: Inicio, Formación, Inventario y Personas, según los permisos de cada uno. Si hay una memoria abierta, también se vuelve a ella desde ahí.",
+   "Inicio enseña lo que tienes pendiente: material caducado, lo que caduca pronto, lo que urge reponer y los test sin hacer. Al pulsarlo se abre directamente.",
+   "Formación, Inventario y Personas tienen la lista a un lado y la ficha de lo elegido al otro.",
+   "«Administración» pasa a llamarse «Personas», y cada permiso explica lo que deja hacer."
+  ]
+ },
+ {
   "version": "2.1.0.4",
   "fecha": "2026-12-29",
   "cambios": [

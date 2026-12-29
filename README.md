@@ -99,24 +99,28 @@ Puede haber servicios en el histórico sin ningún asistente apuntado. Suman com
 
 Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
+### Menú e inicio
+
+El menú está siempre a la izquierda, menos en la vista de la memoria: Inicio, Formación, Inventario y Personas, según los permisos de cada uno. Si hay una memoria abierta, también se vuelve a ella desde ahí.
+
+Inicio enseña lo que hay pendiente (material caducado, a punto de caducar o por reponer, y test sin hacer) y, al lado, la memoria anual con las carpetas guardadas y el histórico. Al pulsar algo pendiente se abre directamente.
+
 ### Centro de formación
 
-Se abre con el botón de la pantalla de inicio. A la izquierda están los doce meses del año y a la derecha los temas del mes, cada uno con su material y su test.
+Se abre con «Formación», en el menú. Arriba se elige el mes y el año, a la izquierda salen los temas y a la derecha el material y el test del que se elija.
 
 - **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
 - **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo.
-- **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo el año» añade la media de cada una. Los dos se exportan en PDF.
+- **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo» el año añade la media de cada una. Los dos se exportan en PDF.
 - **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, las preguntas no se pueden cambiar: hay que borrar el test y crearlo otra vez. El administrador también puede borrar solo las respuestas, para que se repita el mismo.
 
 Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: títulos, listas, tablas, imágenes, enlaces y notas al pie. «Ocultar» los pliega. Los gráficos, los dibujos y las imágenes en formatos propios de Word no se ven ahí; un aviso indica dónde están, y salen al descargar el documento. Los `.doc` antiguos hay que guardarlos antes como `.docx`.
 
-«‹ Atrás» vuelve a la pantalla de subir archivos.
-
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona con cuenta, haya entrado ya o no, con siete casillas: partes y memoria, formación, subir cursos, ver notas, crear usuarios, inventario sanitario y dar permisos. «Quitar todo» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay siete permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, inventario sanitario y dar permisos. «Quitar todos los permisos» la deja sin acceso.
 
-Quien puede dar permisos cambia las seis primeras casillas de los demás. No puede cambiar las suyas, ni las del administrador, ni las de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia los seis primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -124,23 +128,23 @@ Los permisos de formación los comprueba Firebase. También el de los partes com
 
 ### Usuarios nuevos
 
-Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Administración» escribe el correo y la aplicación crea la cuenta con la contraseña inicial, que es la misma para todas y sale en pantalla. La persona tiene que poner la suya la primera vez que entra. Hasta entonces, cualquiera que sepa su correo podría entrar con la inicial: conviene que lo haga cuanto antes. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
+Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Personas», con «Crear usuario…», escribe el correo y la aplicación crea la cuenta con la contraseña inicial, que es la misma para todas y sale en pantalla. La persona tiene que poner la suya la primera vez que entra. Hasta entonces, cualquiera que sepa su correo podría entrar con la inicial: conviene que lo haga cuanto antes. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
 
 Si ya había una cuenta con ese correo, solo el administrador puede autorizarla. Una cuenta creada por otro camino no puede guardar nada ni sale en la lista hasta que se autoriza.
 
 ### Cuentas borradas
 
-Las cuentas se borran en Firebase (Authentication). Después, cuando el administrador pulsa «Recargar» en «Administración», la aplicación comprueba qué cuentas siguen existiendo y quita de la lista las que ya no están, con sus permisos y su PIN. Las notas de los test se conservan.
+Las cuentas se borran en Firebase (Authentication). Después, cuando el administrador pulsa «Recargar», la aplicación comprueba qué cuentas siguen existiendo y quita de la lista las que ya no están, con sus permisos y su PIN. Las notas de los test se conservan.
 
 ### Inventario sanitario
 
-En «Inventario sanitario» se elige el Excel del almacén y se ve por grupos, con buscador y con filtros para lo caducado, lo que caduca en tres meses y lo que urge reponer. El Excel necesita una fila de títulos con «Material» y, al lado, «Unidad», «Caducidad» o «Urge». Puede tener varias tablas en la misma hoja, cada una con su título encima.
+En «Inventario» se elige el Excel del almacén. A la izquierda sale la lista por grupos, con buscador y con filtros para lo caducado, lo que caduca en tres meses y lo que urge reponer, y a la derecha la ficha del material elegido o un resumen de todo. El Excel necesita una fila de títulos con «Material» y, al lado, «Unidad», «Caducidad» o «Urge». Puede tener varias tablas en la misma hoja, cada una con su título encima.
 
 El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Inventario sanitario». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
 
 ### Partes e histórico en la nube
 
-El administrador sube desde «Administración» la carpeta de un año, que antes tiene que haber metido en la aplicación, y el Excel del histórico. Quien tiene «Partes y memoria» los encuentra en la pantalla de inicio:
+El administrador sube desde «Personas», en «Partes e histórico», la carpeta de un año, que antes tiene que haber metido en la aplicación, y el Excel del histórico. Quien tiene «Partes y memoria» los encuentra en la pantalla de inicio:
 
 - La carpeta se descarga la primera vez que se abre y queda cifrada en ese ordenador. Después solo se bajan los cambios. Sin conexión se abre lo último descargado.
 - El histórico se añade solo.
@@ -155,7 +159,7 @@ Los archivos van cifrados con una clave que guarda Firebase y que las reglas sol
 Es aparte de lo compartido y viene desactivada. Si el administrador la activa, cada ordenador con permiso de partes sube sus carpetas guardadas y su Excel del histórico. Se cifran antes de salir y solo se abren con la clave del administrador: ni Google ni los demás usuarios pueden leerlos.
 
 - La clave se enseña al activarla y se puede volver a ver en ese ordenador. Hay que apuntarla: sin ella, la copia no se puede abrir desde otro equipo ni recuperar.
-- En «Administración» se descargan y se borran las copias. Quitar una carpeta de un ordenador no borra su copia.
+- En «Personas», en «Copia de seguridad», se descargan y se borran las copias. Quitar una carpeta de un ordenador no borra su copia.
 - Los históricos añadidos antes de la 2.1.0.0 hay que volver a añadirlos para que se suban.
 - El plan gratuito de Firebase guarda 1 GB entre la formación, los partes compartidos y la copia, y deja descargar unos 10 GB al mes. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite. Al llegar a 600 MB avisa al administrador.
 - En «Elegir qué borrar» el administrador marca los archivos de formación y las copias que quiere quitar de Firebase. Los test, las notas y lo que haya en cada ordenador se conservan.

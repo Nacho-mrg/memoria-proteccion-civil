@@ -88,24 +88,25 @@ struct ListaNotas: View { let notas: [Nota]
     var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16) { ForEach(notas) { n in VStack(alignment: .leading, spacing: 5) {
         HStack { Text("Versión \(n.version)").font(.system(size: 13*ESC, weight: .semibold)); Text(n.fecha.split(separator: "-").reversed().joined(separator: "/")).foregroundColor(.secondary); if n.version == VERSION { Text("instalada").font(.system(size: 12*ESC)).foregroundColor(.secondary) } }
         ForEach(n.cambios, id: \.self) { Text("• " + $0).fixedSize(horizontal: false, vertical: true) } } } }.frame(maxWidth: .infinity, alignment: .leading) } } }
-struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno; @ObservedObject var F = Centro.uno
-    @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false; @State private var verAjustes = false
+struct Pie: View { var esc: CGFloat = 1; var completo = false;      // completo: en la memoria, que no lleva el menú al lado
+    @ObservedObject var C = Cerrojo.uno; @ObservedObject var F = Centro.uno
+    @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false
     var body: some View {
         HStack(spacing: 7) {
             Text("PC Plataforma").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
             if C.paso == .abierta, !F.subiendo.isEmpty { Text(F.subiendo).foregroundColor(GRIS).lineLimit(1).help(F.subiendo).padding(.leading, 14) }
             Spacer(minLength: 0)
             if C.paso == .abierta, let n = F.lleno { Text("\(n/1_000_000) MB de 1 GB").help("Espacio usado en Firebase").fontWeight(.semibold).foregroundColor(Color(0xa34a00)).padding(.trailing, 6) }
-            if C.paso == .abierta, F.acc?.gestor == true || F.acc?.altas == true { Button("Administración") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
+            if completo, C.paso == .abierta, F.acc?.gestor == true || F.acc?.altas == true { Button("Personas") { F.abreAdmin() }.padding(.trailing, 6).disabled(F.espera) }
             if C.paso == .abierta { Button(F.recargando ? "Recargando…" : "Recargar") { Task { await F.recarga() } }.padding(.trailing, 6).disabled(F.recargando || C.ocupada).help("Comprueba otra vez tus permisos y lo que hay en Firebase") }
-            if C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 6).disabled(C.ocupada) }
-            Button("Ajustes") { verAjustes = true }.padding(.trailing, 6).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)
+            if completo, C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 6).disabled(C.ocupada) }
+            if completo { Button("Ajustes") { F.verAjustes = true }.padding(.trailing, 6).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45) }
             Button("Notas de parche") { verNotas = true; Task { await U.refrescarNotas() } }
             Button("Buscar actualizaciones") { verNueva = true; Task { await U.buscar() } }.padding(.leading, 6)
         }.lineLimit(1).buttonStyle(.plain).font(.system(size: 13*ESC)).foregroundColor(AZUL).padding(.horizontal, 24).padding(.vertical, 9).overlay(alignment: .top) { LINEA.frame(height: 1) }
-        .onAppear { limpiarRestos(); try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onChange(of: C.paso) { p in if p != .abierta { verAjustes = false; verNotas = false } }
-        .task { if await U.hayAlAbrir() { while verNotas || verAjustes { try? await Task.sleep(nanoseconds: 500_000_000) }; verNueva = true } }
-        .sheet(isPresented: $verAjustes) { Ajustes { verAjustes = false } }
+        .onAppear { limpiarRestos(); try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in try? FileManager.default.removeItem(at: Nube.TEMPORAL) }.onChange(of: C.paso) { p in if p != .abierta { F.verAjustes = false; verNotas = false } }
+        .task { if await U.hayAlAbrir() { while verNotas || F.verAjustes { try? await Task.sleep(nanoseconds: 500_000_000) }; verNueva = true } }
+        .sheet(isPresented: $F.verAjustes) { Ajustes { F.verAjustes = false } }
         .sheet(isPresented: $verNotas) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64); Text("Notas de parche").font(.system(size: 17*ESC, weight: .bold)); ListaNotas(notas: U.notas); HStack { Spacer(); Button("Cerrar") { verNotas = false }.keyboardShortcut(.cancelAction) } }.padding(20).font(.system(size: 13*ESC)).frame(width: 520*ESC, height: (420)*ESC) }
         .sheet(isPresented: $verNueva) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64)
             switch U.paso {
