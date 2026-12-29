@@ -3,14 +3,17 @@ import CryptoKit
 
 // Lo que se guarda en Firebase (Realtime Database): permisos, centro de formación y copia cifrada de partes e histórico. En Windows, windows/nube.js: cambiar los dos a la vez.
 // Quién puede leer y escribir cada cosa lo deciden las reglas (recursos/reglas-firebase.json), no la aplicación. El reparto de los datos está explicado en nube.js.
-struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var error: String? = nil, sinRed: Bool? = nil }
-struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool; var id: String { uid } }
+struct Acceso: Codable, Equatable { var uid = "", admin = false, partes = false, formacion = false, cursos = false, copia = false; var notas: Bool? = nil, error: String? = nil, sinRed: Bool? = nil }
+struct Persona: Identifiable, Equatable { var uid: String, correo: String, visto: Double?, yo: Bool, partes: Bool, formacion: Bool, cursos: Bool, notas: Bool; var id: String { uid }; var algo: Bool { partes || formacion || cursos || notas } }
 struct Material: Identifiable, Equatable { var id: String, nombre: String, bytes: Int }
 struct Tema: Identifiable, Equatable { var id: String, mes: String, titulo: String, creado: Double, preguntas: Int, hecho: Bool, archivos: [Material] }
 struct Pregunta: Codable, Equatable { var p: String, r: [String] }
 struct Borrador: Equatable, Identifiable { var id = UUID(), p = "", r = ["", "", ""], ok = -1 }
 struct Examen { var preguntas: [Pregunta] = [], soluciones: [Int]?, respuestas: [Int]?, bloqueado = false }
-struct Resultado: Identifiable { var id: String, correo: String, fecha: Double, aciertos: Int, total: Int }
+/// Lo que ha contestado una persona. fallos: número de cada pregunta mal contestada
+struct Resultado: Identifiable { var id: String, correo: String, fecha: Double, respuestas: [Int], fallos: [Int], total: Int; var aciertos: Int { total - fallos.count }; var nota: Double { 10*Double(aciertos)/Double(max(1, total)) } }
+struct Grupo: Identifiable { var tema: Tema, preguntas: [Pregunta], soluciones: [Int], lista: [Resultado]; var id: String { tema.id } }
+enum Sobra: Hashable { case archivo(String, String), copia(String, String) }
 struct Manifiesto: Codable { struct A: Codable { var ruta: String, sha: String, bytes: Int }; var tipo: String, nombre: String, anio: Int?, fecha: String, archivos: [A] }
 struct Copia: Identifiable { var uid: String, idc: String, correo: String, m: Manifiesto?; var id: String { uid + "/" + idc }; var bytes: Int { m?.archivos.reduce(0) { $0 + $1.bytes } ?? 0 } }
 struct EstadoCopia { var activa = false, clave = false, formacion = 0, partes = 0 }
@@ -35,7 +38,7 @@ func limpiaNombre(_ n: String) -> String { var b = n.replacingOccurrences(of: "\
 
 final class Nube: @unchecked Sendable {
     struct Malo: LocalizedError { var texto: String; var negado = false; var red = false; var errorDescription: String? { texto } }
-    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, SIN = "No tienes permiso para hacer esto.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
+    static let TROZO = 6_000_000, MAXIMO = 60_000_000, CUPO = 1_000_000_000, AVISO = 600_000_000, SIN = "No tienes permiso para hacer esto.", RED = "No se ha podido conectar. Comprueba la conexión a internet."
     static let EXTENSIONES = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "odp", "ods", "txt", "jpg", "jpeg", "png"], TEMPORAL = FileManager.default.temporaryDirectory.appendingPathComponent("memoria-formacion")
     private let cuenta: Cuenta, cerrojo = NSLock(); private var marcha = false, yo = Acceso()
     init(_ c: Cuenta) { cuenta = c }
@@ -68,16 +71,17 @@ final class Nube: @unchecked Sendable {
     func acceso() async -> Acceso { let u = Caja.uid ?? ""
         do { _ = try uid(); let (propio, x) = try await si("accesos/\(u)"); guard propio else { throw Malo(texto: "El administrador todavía no ha puesto en Firebase las reglas de esta versión.") }; let (admin, a) = try await si("admin"), y = x as? D ?? [:]
             do { try await llama("PUT", "personas/\(u)", ["correo": Caja.correo.lowercased(), "visto": Self.HORA]) } catch let e as Malo where !e.red {}
-            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil)
+            let c = y["cursos"] as? Bool == true, r = Acceso(uid: u, admin: admin, partes: admin || y["partes"] as? Bool == true, formacion: admin || c || y["formacion"] as? Bool == true || y["notas"] as? Bool == true, cursos: admin || c, copia: (a as? D)?["publica"] != nil, notas: admin || y["notas"] as? Bool == true)
             conCerrojo { yo = r }; if Caja.uid == u { try Caja.escribe("acceso", JSONEncoder().encode(r)) }; return r
         } catch { if (error as? Malo)?.red == true || (error as? Cuenta.Malo)?.red == true, var g = (try? Caja.lee("acceso")).flatMap({ $0 }).flatMap({ try? JSONDecoder().decode(Acceso.self, from: $0) }), g.uid == u { conCerrojo { yo = g }; g.sinRed = true; return g }
             return Acceso(uid: u, error: error.localizedDescription) } }
     func gente() async throws -> [Persona] { let p = try await mapa("personas"), a = try await mapa("accesos"), u = try uid()
-        return Set(p.keys).union(a.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
-    func ponAcceso(_ p: Persona) async throws { try await llama("PUT", "accesos/\(id(p.uid))", ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]) }
+        return Set(p.keys).union(a.keys).map { i in let x = p[i] as? D, y = a[i] as? D ?? [:]; return Persona(uid: i, correo: x?["correo"] as? String ?? i, visto: n(x?["visto"]), yo: i == u, partes: y["partes"] as? Bool ?? false, formacion: y["formacion"] as? Bool ?? false, cursos: y["cursos"] as? Bool ?? false, notas: y["notas"] as? Bool ?? false) }.sorted { $0.correo < $1.correo } }
+    func ponAcceso(_ p: Persona) async throws { var x = ["partes": p.partes, "formacion": p.formacion, "cursos": p.cursos]; if p.notas { x["notas"] = true }
+        do { try await llama("PUT", "accesos/\(id(p.uid))", x) } catch let e as Malo where e.negado && mio.admin && p.notas { throw Malo(texto: "Firebase no acepta el permiso de ver notas. Pon antes las reglas de la 2.1.0.1.") } }
 
     // MARK: formación
-    private func ocupado() async throws -> (formacion: Int, partes: Int) { let t = try await si("temas").1 as? D ?? [:], s = try await si("subidos").1 as? D ?? [:]
+    func ocupado() async throws -> (formacion: Int, partes: Int) { let t = try await si("temas").1 as? D ?? [:], s = try await si("subidos").1 as? D ?? [:]
         let f = t.values.reduce(0.0) { r, x in r + (((x as? D)?["archivos"] as? D)?.values.reduce(0.0) { $0 + (n(($1 as? D)?["bytes"]) ?? 0) } ?? 0) }, p = s.values.reduce(0.0) { $0 + (n(($1 as? D)?["bytes"]) ?? 0) }; return (Int((f*1.34).rounded()), Int((p*1.34).rounded())) }
     private func cabe(_ b: Int) async throws { let o = try await ocupado(); if Double(o.formacion + o.partes) + Double(b)*1.34 > Double(Self.CUPO)*0.95 { throw Malo(texto: "No queda sitio en Firebase para este archivo. El plan gratuito llega a 1 GB.") } }
     func temas() async throws -> [Tema] { let u = try uid(), t = try await mapa("temas"), m = try await mapa("resultados/\(u)")
@@ -111,8 +115,10 @@ final class Nube: @unchecked Sendable {
     func enviaTest(_ i: String, _ r: [Int]) async throws -> Examen { let t = try await test(i); if t.respuestas != nil { throw Malo(texto: "Ya habías hecho este test.") }
         guard r.count == t.preguntas.count, zip(r, t.preguntas).allSatisfy({ $1.r.indices.contains($0) }) else { throw Malo(texto: "El test ha cambiado o falta alguna respuesta. Vuelve a abrirlo.") }
         try await junto(["resultados/\(uid())/\(i)": ["respuestas": Self.json(r), "fecha": Self.HORA] as D, "respondidos/\(i)": true]); return try await test(i) }
-    func resultados(_ i: String) async throws -> [Resultado] { try id(i); let r = try await mapa("resultados"), p = try await mapa("personas"), ok = Self.de(try await lee("soluciones/\(i)"), [Int].self) ?? []
-        return r.compactMap { u, l in guard let x = (l as? D)?[i] as? D else { return nil }; let y = Self.de(x["respuestas"], [Int].self) ?? []; return Resultado(id: u, correo: (p[u] as? D)?["correo"] as? String ?? u, fecha: n(x["fecha"]) ?? 0, aciertos: zip(ok, y).filter { $0 == $1 }.count, total: ok.count) }.sorted { $0.correo < $1.correo } }
+    func resultados(_ l: [Tema]) async throws -> [Grupo] { let r = try await mapa("resultados"), p = try await mapa("personas"); var o: [Grupo] = []
+        for t in l { try id(t.id); let q = Self.de(try await lee("preguntas/\(t.id)"), [Pregunta].self) ?? [], ok = Self.de(try await lee("soluciones/\(t.id)"), [Int].self) ?? []
+            o.append(Grupo(tema: t, preguntas: q, soluciones: ok, lista: r.compactMap { u, l in guard let x = (l as? D)?[t.id] as? D else { return nil }; let y = Self.de(x["respuestas"], [Int].self) ?? []; return Resultado(id: u, correo: (p[u] as? D)?["correo"] as? String ?? u, fecha: n(x["fecha"]) ?? 0, respuestas: y, fallos: ok.indices.filter { !y.indices.contains($0) || y[$0] != ok[$0] }.map { $0 + 1 }, total: ok.count) }.sorted { $0.correo < $1.correo })) }
+        return o }
     func reinicia(_ i: String) async throws { try await junto(sinRespuestas(id(i))) }
 
     // MARK: copia cifrada de partes e histórico
@@ -157,4 +163,7 @@ final class Nube: @unchecked Sendable {
     func borraCopia(_ c: Copia) async throws { let l = try await copias(), ruta = "carpetas/\(try id(c.uid))/\(try id(c.idc))"; if l.contains(where: { $0.m == nil && $0.id != c.id }) { try await llama("PUT", ruta, NSNull()); return }
         let queda = Set(l.filter { $0.id != c.id }.flatMap { $0.m?.archivos.map(\.sha) ?? [] }), suyos = Set(l.first { $0.id == c.id }?.m?.archivos.map(\.sha) ?? []); var x: D = [ruta: NSNull()], ahora = Date().timeIntervalSince1970*1000; ahora -= 1728e5
         for (h, s) in try await mapa("subidos") where !queda.contains(h) && (suyos.contains(h) || (n((s as? D)?["fecha"]) ?? .infinity) < ahora) { x["subidos/\(h)"] = NSNull(); x["partes/\(h)"] = NSNull() }; try await junto(x) }
+    /// Limpieza: material y copias elegidos uno a uno. Si algo falla, lo anterior ya está borrado y se dice
+    func borraVarios(_ l: [Sobra], _ avance: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async throws { var n = 0
+        for x in l { do { switch x { case .archivo(let t, let a): try await borraArchivo(t, a); case .copia(let u, let i): try await borraCopia(Copia(uid: u, idc: i, correo: "", m: nil)) } } catch { throw n > 0 ? Malo(texto: "Se ha borrado \(n) de \(l.count). \(error.localizedDescription)") : error }; n += 1; avance(n, l.count) } }
 }

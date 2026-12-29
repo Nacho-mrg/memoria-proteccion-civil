@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.0.1",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Permiso nuevo «Ver notas»: quien lo tenga ve los resultados de los alumnos en cada test, con las respuestas de cada persona, y los de todo el año.",
+   "Los resultados se pueden exportar en un PDF, de un solo test o de todo el año.",
+   "El administrador recibe un aviso cuando Firebase llega a 600 MB, y en «Elegir qué borrar» marca qué archivos y copias quita y cuáles se quedan.",
+   "Botón «‹ Atrás» para volver a la pantalla de subir archivos.",
+   "Botón «Recargar» para que un cambio de permisos se note al momento, sin cerrar la aplicación."
+  ]
+ },
+ {
   "version": "2.1.0.0",
   "fecha": "2026-12-29",
   "cambios": [

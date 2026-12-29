@@ -165,6 +165,7 @@ struct Vista: View {
         .onOpenURL { M.abrir($0) }
         .task { if !suelta, C.paso == .preparando { await C.arrancar() } }
         .onChange(of: C.paso) { p in if p == .abierta { M.entra(); Task { await F.comprueba() } } else { periodo = false; quitar = nil; quitarH = false; F.cierraDialogos() } }
+        .alert("Firebase se está llenando", isPresented: $F.avisaLleno) { Button("Elegir qué borrar") { F.abreLimpieza() }; Button("Más tarde", role: .cancel) {} } message: { Text("Ya hay \((F.lleno ?? 0)/1_000_000) MB guardados y el plan gratuito llega a 1 GB. Puedes elegir qué borrar y qué dejar.") }
         .sheet(isPresented: $periodo) { Informe(M: M, cerrar: { periodo = false }, per: ultimo) }
     }
     /// El último mes con datos
@@ -243,7 +244,7 @@ struct Vista: View {
                 Button("Abrir PDF") { if let u = M.pdf { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.pdf == nil)
                 Button("Abrir Excel") { if let u = M.excel { NSWorkspace.shared.open(u) } }.buttonStyle(Boton()).disabled(M.excel == nil)
                 Button("Ver en Finder") { if let u = M.word { NSWorkspace.shared.activateFileViewerSelecting([u]) } }.buttonStyle(Boton()) } }
-                HStack(spacing: 8) { Button("Informe de un periodo…") { M.error = ""; M.informe = nil; periodo = true }.buttonStyle(Boton()); Button("Otra carpeta…") { M.A = nil }.buttonStyle(Boton()) } }.fixedSize()
+                HStack(spacing: 8) { Button("Informe de un periodo…") { M.error = ""; M.informe = nil; periodo = true }.buttonStyle(Boton()); Button("‹ Atrás") { M.A = nil }.help("Volver a la pantalla de subir archivos").buttonStyle(Boton()) } }.fixedSize()
             }.fixedSize(horizontal: false, vertical: true)
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO).padding(.top, 8) }
             HStack(spacing: 0) {
@@ -326,7 +327,7 @@ struct Principal: App {
 #if PRUEBAS      // consola y capturas: solo al compilar con -D PRUEBAS. La aplicación publicada siempre pide la cuenta
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let arg = CommandLine.arguments, H = arg.firstIndex(of: "--historico").flatMap { try? leerHistorico(Data(contentsOf: URL(fileURLWithPath: arg[$0+1])), "historico.xlsx") }, P = analizar(c) { _ in }, A = combinar(P, H); if arg.contains("--minimo") { Cerrojo.uno.opciones.minimo = 40 }
-    Centro.uno.acc = Acceso(admin: true, partes: true, formacion: true, cursos: true)
+    Centro.uno.acc = Acceso(admin: true, partes: true, formacion: true, cursos: true, notas: true)
     let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
     for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640), ("g1", 1728, 1080), ("g2", 1728, 1080), ("g3", 1728, 1080), ("g6", 1728, 1080), ("x1", 2560, 1410), ("x6", 2560, 1410), ("t2", 1080, 860), ("t3", 1080, 860), ("t4", 1080, 860), ("t5", 940, 640), ("u2", 1728, 1080), ("u3", 1728, 1080), ("u4", 1728, 1080), ("p9", 520, 360)] {
         let k = n.last!, G = n.hasPrefix("g") || n.hasPrefix("x"); let M = Modelo(); M.hist = (G && k == "6") || n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" || (G && k == "6") ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; let N = n.hasPrefix("t") || n.hasPrefix("u") || n == "p9"; if N || (G && k != "6") || n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; M.leida = P; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.pdf = M.word; M.excel = M.word }; M.carpeta = c }

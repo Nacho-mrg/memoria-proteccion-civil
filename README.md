@@ -105,13 +105,16 @@ Se abre con el botón de la pantalla de inicio. A la izquierda están los doce m
 
 - **Quien tiene acceso a la formación** abre el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
 - **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno.
-- **El administrador** ve además los resultados de todos. Cuando alguien ya ha hecho un test, no se puede cambiar hasta que el administrador borre las respuestas.
+- **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo el año» añade la media de cada una. Los dos se exportan en PDF.
+- **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, no se puede cambiar hasta que el administrador borre las respuestas.
+
+«‹ Atrás» vuelve a la pantalla de subir archivos.
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con tres casillas: partes y memoria, formación y subir cursos. «Quitar todo» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Administración», abajo, sale cada persona que ha entrado alguna vez, con cuatro casillas: partes y memoria, formación, subir cursos y ver notas. «Quitar todo» la deja sin acceso.
 
-Los permisos de formación los comprueba Firebase. El de partes lo aplica la aplicación la próxima vez que se conecta, y no borra lo que esa persona ya tuviera en su ordenador.
+Los permisos de formación los comprueba Firebase. El de partes lo aplica la aplicación la próxima vez que se conecta, y no borra lo que esa persona ya tuviera en su ordenador. «Recargar», abajo, vuelve a mirar los permisos sin cerrar la aplicación.
 
 ### Copia de los partes y el histórico
 
@@ -120,7 +123,8 @@ Viene desactivada. Si el administrador la activa, cada ordenador con permiso de 
 - La clave se enseña al activarla y se puede volver a ver en ese ordenador. Hay que apuntarla: sin ella, la copia no se puede abrir desde otro equipo ni recuperar.
 - En «Administración» se descargan y se borran las copias. Quitar una carpeta de un ordenador no borra su copia.
 - Los históricos añadidos antes de la 2.1.0.0 hay que volver a añadirlos para que se suban.
-- El plan gratuito de Firebase guarda 1 GB entre la formación y la copia. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite.
+- El plan gratuito de Firebase guarda 1 GB entre la formación y la copia. La aplicación enseña lo ocupado y deja de subir antes de llegar al límite. Al llegar a 600 MB avisa al administrador.
+- En «Elegir qué borrar» el administrador marca los archivos de formación y las copias que quiere quitar de Firebase. Los test, las notas y lo que haya en cada ordenador se conservan.
 
 Los partes llevan datos personales y de salud. Antes de activar la copia hace falta el visto bueno de la agrupación o del ayuntamiento.
 
