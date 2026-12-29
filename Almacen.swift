@@ -1,0 +1,88 @@
+import SwiftUI
+
+// Carpetas guardadas dentro de la aplicación y desinstalación. En Windows, lo mismo está en windows/main.js.
+struct Ficha: Codable, Identifiable, Equatable { var id: String, nombre: String, anio: Int, nPDF: Int, fecha: Date, origen: String }
+struct Lectura: Codable { var version: String, analisis: Analisis }
+
+enum Almacen {
+    static let raiz = GUARDADO.appendingPathComponent("carpetas")
+    static func dir(_ f: Ficha) -> URL { raiz.appendingPathComponent(f.id) }
+    static func partes(_ f: Ficha) -> URL { dir(f).appendingPathComponent("partes") }
+    static func lista() -> [Ficha] {
+        ((try? FileManager.default.contentsOfDirectory(at: raiz, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [])
+            .compactMap { d in (try? Data(contentsOf: d.appendingPathComponent("ficha.json"))).flatMap { try? JSONDecoder().decode(Ficha.self, from: $0) }.flatMap { $0.id == d.lastPathComponent ? $0 : nil } }
+            .sorted { $0.fecha > $1.fecha } }
+    /// Copia los PDF y la portada. Si esa misma carpeta ya estaba guardada, la sustituye.
+    static func guarda(_ u: URL, _ A: Analisis) throws {
+        let fm = FileManager.default, f = Ficha(id: UUID().uuidString, nombre: u.lastPathComponent, anio: A.anio, nPDF: A.nPDF, fecha: Date(), origen: u.path), tmp = raiz.appendingPathComponent(".nueva-" + f.id)
+        try fm.createDirectory(at: tmp.appendingPathComponent("partes"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        do {
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: raiz.path)
+            let e = fm.enumerator(atPath: u.path)
+            while let r = e?.nextObject() as? String {
+                if r.split(separator: "/").contains(where: { $0.hasPrefix(".") }) { continue }
+                let n = r.lowercased(); guard n.hasSuffix(".pdf") || ["portada.jpg", "portada.jpeg", "portada.png"].contains(n) else { continue }
+                let o = u.appendingPathComponent(r).resolvingSymlinksInPath(), d = tmp.appendingPathComponent("partes").appendingPathComponent(r); var esDir: ObjCBool = false
+                guard fm.fileExists(atPath: o.path, isDirectory: &esDir), !esDir.boolValue else { continue }
+                try fm.createDirectory(at: d.deletingLastPathComponent(), withIntermediateDirectories: true); try fm.copyItem(at: o, to: d) }
+            try JSONEncoder().encode(f).write(to: tmp.appendingPathComponent("ficha.json"))
+            try JSONEncoder().encode(Lectura(version: VERSION, analisis: A)).write(to: tmp.appendingPathComponent("lectura.json"))
+            let viejas = lista().filter { $0.origen == f.origen }
+            try fm.moveItem(at: tmp, to: dir(f)); for v in viejas { quita(v) }
+        } catch { try? fm.removeItem(at: tmp); throw error } }
+    /// Lo leído solo vale para la misma versión de la aplicación: si cambia, se vuelven a leer los partes
+    static func lectura(_ f: Ficha) -> Analisis? {
+        guard let d = try? Data(contentsOf: dir(f).appendingPathComponent("lectura.json")), let l = try? JSONDecoder().decode(Lectura.self, from: d), l.version == VERSION else { return nil }; return l.analisis }
+    static func guardaLectura(_ f: Ficha, _ A: Analisis) { try? JSONEncoder().encode(Lectura(version: VERSION, analisis: A)).write(to: dir(f).appendingPathComponent("lectura.json")) }
+    static func quita(_ f: Ficha) { try? FileManager.default.removeItem(at: dir(f)) }
+    static func ocupa() -> Int64 {
+        var t: Int64 = 0; if let e = FileManager.default.enumerator(at: raiz, includingPropertiesForKeys: [.fileSizeKey]) { for case let u as URL in e { t += Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }; return t }
+}
+
+/// Todo lo que la aplicación y macOS guardan sobre ella en este usuario
+func rastros(_ id: String) -> [URL] {
+    let fm = FileManager.default, lib = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0], tmp = fm.temporaryDirectory
+    var r = [GUARDADO] + ["Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies", "WebKit/\(id)", "Preferences/\(id).plist", "Saved Application State/\(id).savedState"].map { lib.appendingPathComponent($0) }
+    r += [tmp.appendingPathComponent(id), tmp.deletingLastPathComponent().appendingPathComponent("C/\(id)")]
+    r += ((try? fm.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []).filter { d in d.lastPathComponent.hasPrefix("memoria-") && ["app.zip", "anterior.app"].contains { fm.fileExists(atPath: d.appendingPathComponent($0).path) } }
+    let inf = lib.appendingPathComponent("Logs/DiagnosticReports"); r += ((try? fm.contentsOfDirectory(at: inf, includingPropertiesForKeys: nil)) ?? []).filter { $0.lastPathComponent.hasPrefix("MemoriaPC") }
+    return r }
+
+/// Borra los datos y la propia aplicación en cuanto se cierra. No toca la carpeta original ni los Word y Excel guardados.
+func desinstalar() throws {
+    let fm = FileManager.default, app = Bundle.main.bundleURL
+    guard let id = Bundle.main.bundleIdentifier, app.pathExtension == "app", !app.path.contains("/AppTranslocation/"), !app.path.hasPrefix("/Volumes/"), fm.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
+        throw Fallo("La aplicación no puede borrarse desde donde está. Muévela a Aplicaciones, ábrela desde ahí y vuelve a intentarlo. No se ha borrado nada.") }
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.currentDirectoryURL = URL(fileURLWithPath: "/")
+    p.arguments = ["-c", """
+        p="$1"; id="$2"; shift 2; while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; sleep 0.5
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$1" >/dev/null 2>&1
+        /usr/bin/tccutil reset All "$id" >/dev/null 2>&1; /usr/bin/defaults delete "$id" >/dev/null 2>&1
+        rm -rf "$@"; sleep 2; rm -rf "$@"
+        """, "sh", "\(ProcessInfo.processInfo.processIdentifier)", id, app.path] + rastros(id).map(\.path)
+    p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try p.run(); exit(0) }
+
+struct Ajustes: View { var cerrar: () -> Void; @State var seguro = false; @State private var error = ""
+    var body: some View { let n = Almacen.lista().count
+        VStack(alignment: .leading, spacing: 12) {
+            Logo(alto: 64)
+            if !seguro {
+                Text("Ajustes").font(.title2.bold())
+                Text("Carpetas guardadas").font(.headline)
+                Text(n == 0 ? "No hay ninguna carpeta guardada en la aplicación." : "\(plural(n, "carpeta ocupa", "carpetas ocupan")) \(ByteCountFormatter.string(fromByteCount: Almacen.ocupa(), countStyle: .file)). Puedes quitarlas de una en una desde la pantalla de inicio.").foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+                Text("Desinstalar").font(.headline).padding(.top, 6)
+                Text("Quita la aplicación de este Mac junto con todo lo que tiene guardado dentro.").foregroundColor(GRIS)
+                Button("Desinstalar la aplicación…") { seguro = true }.buttonStyle(Boton(rojo: true))
+            } else {
+                Text("¿Desinstalar y borrar todo?").font(.title2.bold())
+                Text("Se borrará y no se podrá recuperar:").font(.headline)
+                Text("• La aplicación.\n• Las copias de las carpetas guardadas dentro (\(n)).\n• Las cifras y los textos corregidos a mano.\n• Los ajustes y archivos temporales.").fixedSize(horizontal: false, vertical: true)
+                Text("Se queda como está:").font(.headline)
+                Text("• Tus carpetas originales de partes.\n• Los Word y Excel que hayas guardado.\n• El instalador, si aún lo tienes en Descargas.").fixedSize(horizontal: false, vertical: true)
+                if !error.isEmpty { Text(error).foregroundColor(ROJO).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 0)
+            HStack { Spacer()
+                if seguro { Button("Cancelar") { seguro = false; error = "" }.buttonStyle(Boton()).keyboardShortcut(.cancelAction); Button("Desinstalar y borrar todo") { do { try desinstalar() } catch let e { error = e.localizedDescription } }.buttonStyle(Boton(rojo: true)) }
+                else { Button("Cerrar", action: cerrar).buttonStyle(Boton(lleno: true)).keyboardShortcut(.cancelAction) } }
+        }.padding(20).frame(width: 520, height: 440).background(Color.white).foregroundColor(TINTA) } }

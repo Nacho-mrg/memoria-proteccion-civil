@@ -39,12 +39,12 @@ ipcMain.handle('ocr', async (_, png) => {   // reconocimiento de texto sin inter
   for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) o.push({ t: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 });
   return o;
 });
-ipcMain.handle('guardar', async (_, carpeta, anio, word, excel, man) => {
+ipcMain.handle('guardar', async (_, destino, anio, word, excel, man) => {
   if (consola) { fs.writeFileSync(path.join(consola.salida, 'prueba.docx'), word); fs.writeFileSync(path.join(consola.salida, 'prueba.xlsx'), excel); return {}; }
   const escribir = d => { const w = libre(d, `Memoria ${anio}`, 'docx'), x = libre(d, `Control de datos ${anio}`, 'xlsx'); fs.writeFileSync(w, word); fs.writeFileSync(x, excel); return { word: w, excel: x }; };
   let r;
-  try { r = escribir(path.dirname(carpeta)); } catch {
-    const d = await dialog.showOpenDialog(win, { title: 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
+  try { if (!destino) throw 0; r = escribir(destino); } catch {
+    const d = await dialog.showOpenDialog(win, { title: destino ? 'No se puede guardar junto a la carpeta. Elige dónde guardar la memoria.' : 'La carpeta original ya no está donde estaba. Elige dónde guardar la memoria.', properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Guardar aquí' });
     if (d.canceled) return { error: 'La memoria no se ha guardado.' };
     try { r = escribir(d.filePaths[0]); } catch (e) { return { error: 'No se ha podido guardar: ' + e.message }; } }
   try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(guardado(anio), JSON.stringify(man)); } catch {}
@@ -52,8 +52,42 @@ ipcMain.handle('guardar', async (_, carpeta, anio, word, excel, man) => {
 });
 ipcMain.handle('abrir', (_, p) => shell.openPath(p));
 ipcMain.handle('mostrar', (_, p) => shell.showItemInFolder(p));
+// carpetas guardadas dentro de la aplicación (en Mac, Almacen.swift)
+const VERSION = require('../package.json').version, FP = fs.promises, almacen = () => path.join(app.getPath('userData'), 'carpetas');
+const dirDe = id => { if (!/^[0-9a-f]{12}$/.test(id)) throw new Error('Carpeta desconocida'); return path.join(almacen(), id); };
+const guardadas = () => { let l = []; try { l = fs.readdirSync(almacen()); } catch {} return l.filter(d => /^[0-9a-f]{12}$/.test(d)).map(d => leerJSON(path.join(almacen(), d, 'ficha.json'))).filter(Boolean).sort((a, b) => b.fecha.localeCompare(a.fecha)); };
+const borra = d => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+ipcMain.handle('guardadas', guardadas);
+ipcMain.handle('guardaCopia', async (_, c, anio, nPDF, analisis) => {     // si esa misma carpeta ya estaba guardada, la sustituye
+  const id = crypto.randomBytes(6).toString('hex'), tmp = path.join(almacen(), '.nueva-' + id);
+  try {
+    await FP.mkdir(path.join(tmp, 'partes'), { recursive: true, mode: 0o700 });
+    for (const p of [...pdfs(c), ...fs.readdirSync(c).filter(n => /^portada\.(jpe?g|png)$/i.test(n)).map(n => path.join(c, n))]) { const d = path.join(tmp, 'partes', path.relative(c, p)); await FP.mkdir(path.dirname(d), { recursive: true }); await FP.copyFile(p, d); }
+    await FP.writeFile(path.join(tmp, 'ficha.json'), JSON.stringify({ id, nombre: path.basename(c), anio, nPDF, fecha: new Date().toISOString(), origen: c }));
+    await FP.writeFile(path.join(tmp, 'lectura.json'), JSON.stringify({ version: VERSION, analisis }));
+    const viejas = guardadas().filter(f => f.origen === c); await FP.rename(tmp, dirDe(id)); for (const f of viejas) borra(dirDe(f.id)); return {};
+  } catch (e) { try { borra(tmp); } catch {} return { error: e.message }; }
+});
+ipcMain.handle('abreCopia', (_, id) => { const d = dirDe(id), f = leerJSON(path.join(d, 'ficha.json')), l = leerJSON(path.join(d, 'lectura.json')), o = path.dirname(f.origen); return { carpeta: path.join(d, 'partes'), destino: fs.existsSync(o) ? o : null, analisis: l && l.version === VERSION ? l.analisis : null }; });
+ipcMain.handle('guardaLectura', (_, id, analisis) => fs.writeFileSync(path.join(dirDe(id), 'lectura.json'), JSON.stringify({ version: VERSION, analisis })));
+ipcMain.handle('quitaCopia', (_, id) => borra(dirDe(id)));
+ipcMain.handle('ocupa', () => { let t = 0; const v = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) v(p); else t += fs.statSync(p).size; } }; try { v(almacen()); } catch {} return t; });
+// desinstalar: se borran las copias ya, y el resto en cuanto se cierra la aplicación. No toca la carpeta original ni los Word y Excel guardados.
+const GUION = ['@echo off', 'for /L %%i in (1,1,60) do (tasklist /FI "PID eq %MPC_PID%" /NH 2>nul | find "%MPC_PID%" >nul && ping -n 2 127.0.0.1 >nul)', '"%MPC_DES%" /S --delete-app-data',
+  'for /L %%i in (1,1,20) do (if exist "%MPC_DATOS%" (rmdir /s /q "%MPC_DATOS%" 2>nul & ping -n 2 127.0.0.1 >nul))', 'if exist "%MPC_COPIA%" rmdir /s /q "%MPC_COPIA%"', '(goto) 2>nul & del "%~f0"', ''].join('\r\n');
+ipcMain.handle('desinstalar', async () => {
+  try {
+    const des = path.join(path.dirname(process.execPath), `Uninstall ${path.basename(process.execPath, '.exe')}.exe`), datos = app.getPath('userData'), temp = app.getPath('temp');
+    if (process.platform !== 'win32' || !fs.existsSync(des)) return { error: 'No se encuentra el desinstalador de la aplicación. No se ha borrado nada: desinstálala desde Configuración, Aplicaciones.' };
+    const g = path.join(temp, 'memoria-desinstalar.cmd'); fs.writeFileSync(g, GUION);
+    const env = { ...process.env, MPC_PID: String(process.pid), MPC_DES: des, MPC_DATOS: datos, MPC_COPIA: path.join(process.env.LOCALAPPDATA || temp, 'memoria-proteccion-civil-updater') };
+    await new Promise((ok, no) => { const p = spawn('cmd.exe', ['/d', '/c', g], { detached: true, stdio: 'ignore', windowsHide: true, cwd: temp, env }); p.once('error', no); p.once('spawn', () => { p.unref(); ok(); }); });
+    try { borra(almacen()); for (const n of fs.readdirSync(datos)) if (/^datos_\d+\.json$/.test(n)) fs.rmSync(path.join(datos, n), { force: true }); for (const d of fs.readdirSync(temp)) if (d.startsWith('memoria-') && fs.existsSync(path.join(temp, d, 'instalador.exe'))) borra(path.join(temp, d)); } catch {}
+    setTimeout(() => app.exit(0), 300); return {};
+  } catch (e) { return { error: 'No se ha podido desinstalar: ' + e.message }; }
+});
 // actualizaciones: solo vale lo firmado con la clave de publicación
-const CONF = leerJSON(path.join(REC, 'actualizaciones.json')) || {}, VERSION = require('../package.json').version;
+const CONF = leerJSON(path.join(REC, 'actualizaciones.json')) || {};
 const esMayor = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const urlDe = (f, v) => process.env.MEMORIA_ACTUALIZACIONES ? process.env.MEMORIA_ACTUALIZACIONES + '/' + encodeURIComponent(f) : `https://github.com/${CONF.repo}/releases/${v ? `download/v${v}` : 'latest/download'}/${encodeURIComponent(f)}`;
 class Fallo extends Error {}

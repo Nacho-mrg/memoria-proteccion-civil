@@ -34,6 +34,10 @@ func esMayor(_ a: String, _ b: String) -> Bool { a.compare(b, options: .numeric)
         guard ![.buscando, .descargando, .instalando].contains(paso) else { return }
         paso = .buscando
         do { let p = try await publicada(); notas = p.notas; nueva = esMayor(p.version, VERSION) ? p : nil; paso = nueva == nil ? .alDia : .hay } catch { paso = .error(explica(error)) } }
+    /// Al abrir: en silencio, sin avisar de nada si no hay conexión o ya está al día
+    func hayAlAbrir() async -> Bool {
+        guard paso == .nada, let p = try? await publicada(), paso == .nada, esMayor(p.version, VERSION) else { return false }
+        notas = p.notas; nueva = p; paso = .hay; return true }
     func refrescarNotas() async { if let p = try? await publicada() { notas = p.notas } }
     func instalar() async {
         guard let p = nueva, paso != .descargando, paso != .instalando else { return }
@@ -80,15 +84,18 @@ struct ListaNotas: View { let notas: [Nota]
         HStack { Text("Versión \(n.version)").font(.headline); Text(n.fecha.split(separator: "-").reversed().joined(separator: "/")).foregroundColor(.secondary); if n.version == VERSION { Text("instalada").font(.caption).foregroundColor(.secondary) } }
         ForEach(n.cambios, id: \.self) { Text("• " + $0).fixedSize(horizontal: false, vertical: true) } } } }.frame(maxWidth: .infinity, alignment: .leading) } } }
 struct Pie: View {
-    @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false
+    @StateObject var U = Actualizador(); @State private var verNotas = false; @State private var verNueva = false; @State private var verAjustes = false
     var body: some View {
         HStack(spacing: 10) {
             Text("Versión \(VERSION)").foregroundColor(GRIS)
             Spacer()
+            Button("Ajustes") { verAjustes = true }.padding(.trailing, 14)
             Button("Notas de parche") { verNotas = true; Task { await U.refrescarNotas() } }
             Button("Buscar actualizaciones") { verNueva = true; Task { await U.buscar() } }.padding(.leading, 14)
         }.buttonStyle(.plain).font(.system(size: 13)).foregroundColor(AZUL).padding(.horizontal, 24).padding(.vertical, 9).overlay(alignment: .top) { LINEA.frame(height: 1) }
         .onAppear { limpiarRestos() }
+        .task { if await U.hayAlAbrir() { while verNotas || verAjustes { try? await Task.sleep(nanoseconds: 500_000_000) }; verNueva = true } }
+        .sheet(isPresented: $verAjustes) { Ajustes { verAjustes = false } }
         .sheet(isPresented: $verNotas) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64); Text("Notas de parche").font(.title2.bold()); ListaNotas(notas: U.notas); HStack { Spacer(); Button("Cerrar") { verNotas = false }.keyboardShortcut(.cancelAction) } }.padding(20).frame(width: 520, height: 420) }
         .sheet(isPresented: $verNueva) { VStack(alignment: .leading, spacing: 14) { Logo(alto: 64)
             switch U.paso {
@@ -96,14 +103,14 @@ struct Pie: View {
             case .alDia: Text("Tienes la última versión").font(.title2.bold()); Text("La \(VERSION) es la más reciente publicada.")
             case .error(let t): Text("No se ha podido actualizar").font(.title2.bold()); Text(t).fixedSize(horizontal: false, vertical: true)
             case .hay, .descargando, .instalando:
-                Text("Hay una versión nueva: \(U.nueva?.version ?? "")").font(.title2.bold()); Text("Tienes la \(VERSION). La aplicación se cerrará y se volverá a abrir sola.").foregroundColor(.secondary)
+                Text("Hay una versión nueva: \(U.nueva?.version ?? "")").font(.title2.bold()); Text("Tienes la \(VERSION). Al instalarla, la aplicación se cerrará y se volverá a abrir sola.").foregroundColor(.secondary)
                 ListaNotas(notas: U.notas.filter { esMayor($0.version, VERSION) })
                 if U.paso == .descargando { ProgressView(value: U.avance); Text("Descargando… \(Int(U.avance*100)) %") }
                 if U.paso == .instalando { ProgressView(); Text("Instalando…") }
             }
             Spacer(minLength: 0)
-            HStack { Spacer(); Button(U.paso == .hay ? "Ahora no" : "Cerrar") { verNueva = false }.keyboardShortcut(.cancelAction).disabled(U.paso == .descargando || U.paso == .instalando)
-                if U.paso == .hay { Button("Descargar e instalar") { Task { await U.instalar() } }.keyboardShortcut(.defaultAction) } }
+            HStack { Spacer(); Button(U.paso == .hay ? "Recordármelo más tarde" : "Cerrar") { verNueva = false }.keyboardShortcut(.cancelAction).disabled(U.paso == .descargando || U.paso == .instalando)
+                if U.paso == .hay { Button("Instalar ahora") { Task { await U.instalar() } }.keyboardShortcut(.defaultAction) } }
         }.padding(20).frame(width: 520, height: U.nueva == nil ? 190 : 420) }
     }
 }

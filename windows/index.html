@@ -7,6 +7,7 @@
  <p id="sub">Vale con los partes ordenados por meses o todos sueltos. Después podrás guardar la memoria en Word y el Excel de control.</p>
  <div id="marcha" hidden><div id="riel"><i id="nivel"></i></div><span id="pct"></span></div>
  <button id="elegir" class="p">Elegir carpeta…</button><p id="err" role="alert" hidden></p>
+ <section id="guardadas" hidden aria-labelledby="gt"><h2 id="gt">Carpetas guardadas</h2><p>Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.</p><ul id="lg"></ul></section>
 </div></main>
 <section id="res" hidden>
  <header><img class="logo" alt="Protección Civil Guadarrama"><div class="s"><h1 id="creada"></h1><div id="ruta"></div></div><button id="bg" class="p">Guardar Word y Excel</button><button id="bw" class="p">Abrir Word</button><button id="bx">Abrir Excel</button><button id="bv">Ver en la carpeta</button><button id="otra">Otra carpeta…</button></header>
@@ -25,8 +26,11 @@
  </div>
  <div class="f barra" id="cambios" hidden><span class="s">Hay cambios sin pasar al Word</span><button id="rehacer" class="p">Volver a guardar</button></div>
 </section>
-<footer class="f"><span id="ver"></span><span class="s"></span><button id="not">Notas de parche</button><button id="bus">Buscar actualizaciones</button></footer>
+<footer class="f"><span id="ver"></span><span class="s"></span><button id="aju">Ajustes</button><button id="not">Notas de parche</button><button id="bus">Buscar actualizaciones</button></footer>
 <div id="globo" hidden></div>
 <dialog id="dn" aria-labelledby="dnt"><img class="logo" alt=""><h2 id="dnt">Notas de parche</h2><div class="lista" id="ln"></div><div class="f"><button id="dnc" class="p">Cerrar</button></div></dialog>
-<dialog id="da" aria-labelledby="dat"><img class="logo" alt=""><h2 id="dat"></h2><p id="dap" class="g"></p><div class="lista" id="la"></div><progress id="dag" max="1" hidden></progress><div class="f"><button id="dac">Cerrar</button><button id="dai" class="p" hidden>Descargar e instalar</button></div></dialog>
+<dialog id="da" aria-labelledby="dat"><img class="logo" alt=""><h2 id="dat"></h2><p id="dap" class="g"></p><div class="lista" id="la"></div><progress id="dag" max="1" hidden></progress><div class="f"><button id="dac">Cerrar</button><button id="dai" class="p" hidden>Instalar ahora</button></div></dialog>
+<dialog id="dq" aria-labelledby="dqt"><h2 id="dqt"></h2><p class="g">Se borra la copia guardada aquí. La carpeta original no se toca.</p><div class="f"><button id="dqc">Cancelar</button><button id="dqs" class="r">Quitar</button></div></dialog>
+<dialog id="dj" aria-labelledby="djt"><img class="logo" alt=""><div id="dj1"><h2 id="djt">Ajustes</h2><h3>Carpetas guardadas</h3><p class="g" id="djo"></p><h3>Desinstalar</h3><p class="g">Quita la aplicación de este equipo junto con todo lo que tiene guardado dentro.</p><button id="djd" class="r">Desinstalar la aplicación…</button><div class="f"><button id="djc" class="p">Cerrar</button></div></div>
+<div id="dj2" hidden><h2>¿Desinstalar y borrar todo?</h2><h3>Se borrará y no se podrá recuperar:</h3><ul><li>La aplicación.</li><li id="djn"></li><li>Las cifras y los textos corregidos a mano.</li><li>Los ajustes y archivos temporales.</li></ul><h3>Se queda como está:</h3><ul><li>Tus carpetas originales de partes.</li><li>Los Word y Excel que hayas guardado.</li><li>El instalador, si aún lo tienes en Descargas.</li></ul><p id="dje" role="alert" hidden></p><div class="f"><button id="djx">Cancelar</button><button id="djs" class="r">Desinstalar y borrar todo</button></div></div></dialog>
 <script type="module" src="app.js"></script></body></html>

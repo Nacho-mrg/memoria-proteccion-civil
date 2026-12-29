@@ -116,21 +116,21 @@ func mesCarpeta(_ s: String) -> Int? {
 }
 
 // MARK: datos
-struct Turno { var id: String, ini: Double, fin: Double }
-struct Servicio {
+struct Turno: Codable { var id: String, ini: Double, fin: Double }
+struct Servicio: Codable {
     var mes: Int; var dia: Int?; var clase: String, titulo: String, notas = "", turnos: [Turno] = [], ids: [String] = []
     var ini: Double?; var fin: Double?; var origen: [String], sinParte = false
     var horas: Double { turnos.reduce(0) { $0 + $1.fin - $1.ini } }
     var gente: Int { Set(ids.map(persona)).count }
 }
-struct Intervencion { var mes: Int; var dia: Int?; var hora: Double?; var cat: String; var motivo: String; var origen: [String]; var paciente: String; var lugar: String
+struct Intervencion: Codable { var mes: Int; var dia: Int?; var hora: Double?; var cat: String; var motivo: String; var origen: [String]; var paciente: String; var lugar: String
     var sanitaria: Bool { SANIT.contains(cat) } }
-struct Incidencia { var mes: Int; var dia: Int?; var veh: String, texto: String, origen: String, clave: String }
+struct Incidencia: Codable { var mes: Int; var dia: Int?; var veh: String, texto: String, origen: String, clave: String }
 let C_ = "Caídas y traumatismos", SI = "Síncopes y mareos", ET = "Intoxicaciones etílicas", TR = "Accidentes de tráfico", OT = "Otras asistencias"
 let IN = "Incendios", NU = "Avisos nulos", EL = "Elementos caídos y vía pública", VE = "Tráfico y vehículos", OG = "Otras generales"
 let SANIT: Set<String> = [C_, SI, ET, TR, OT]
-struct Aviso { var origen: String, texto: String }
-struct Analisis {
+struct Aviso: Codable { var origen: String, texto: String }
+struct Analisis: Codable {
     var anio = 0, servicios: [Servicio] = [], intervenciones: [Intervencion] = [], incidencias: [Incidencia] = [], avisos: [Aviso] = []
     var nPDF = 0, mesesConPartes: Set<Int> = []
 }

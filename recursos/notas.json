@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.2.3",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Las carpetas se guardan dentro de la aplicación: al abrirla puedes elegir una ya cargada, que se abre al momento, o meter una nueva.",
+   "Al abrirse, la aplicación mira si hay una versión nueva y te deja instalarla o que te lo recuerde más tarde.",
+   "Botón «Ajustes», con la opción de desinstalar la aplicación y borrar todo lo que tiene guardado en el equipo. No toca tus carpetas originales ni los Word y Excel que hayas guardado."
+  ]
+ },
+ {
   "version": "1.2.2",
   "fecha": "2026-12-29",
   "cambios": [

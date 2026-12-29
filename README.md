@@ -4,7 +4,7 @@
 
 Aplicación para Mac y Windows que crea la memoria anual de la agrupación en Word a partir de los partes en PDF. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento.
 
-Los partes se leen en tu ordenador y no se envían a ningún sitio.
+Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a GitHub para mirar si hay una versión nueva.
 
 ![Panel con el cuadrante del año](capturas/panel.png)
 
@@ -42,6 +42,12 @@ La aplicación no lleva firma de desarrollador de pago, así que el sistema avis
 
 ![Pantalla de inicio](capturas/inicio.png)
 
+### Carpetas guardadas
+
+Al meter una carpeta, la aplicación guarda dentro una copia de los partes. La próxima vez puedes abrirla desde la pantalla de inicio, sin volver a buscarla ni esperar a que se lea.
+
+Es una copia: si añades partes a la carpeta original, vuelve a meterla y la copia se actualizará. Con «Quitar» se borra la copia, no la carpeta original.
+
 ### Qué partes lee
 
 - Partes de actividad de voluntarios.
@@ -67,11 +73,17 @@ El panel señala las guardias de las que hay un parte asistencial o una revisió
 
 ## Actualizar
 
-Pulsa «Buscar actualizaciones» en la parte inferior de la ventana. Si hay una versión nueva, la aplicación enseña los cambios, la descarga, la instala y se vuelve a abrir. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
+Al abrirse, la aplicación mira si hay una versión nueva. Si la hay, enseña los cambios y puedes elegir entre «Instalar ahora» y «Recordármelo más tarde», que vuelve a avisar la próxima vez que la abras. También puedes mirarlo cuando quieras con «Buscar actualizaciones».
+
+Al instalarla, la aplicación se cierra y se vuelve a abrir sola. El aviso automático funciona desde la 1.2.3; antes hay que pulsar el botón. Hace falta la 1.2.0 o posterior; desde una anterior hay que instalarla a mano una vez.
 
 En Mac, las versiones 1.2.0 y 1.2.1 pueden quedarse en «Instalando» al actualizar. La versión nueva ya está instalada: pulsa Opción + Comando + Esc, fuerza la salida de la aplicación y se abrirá sola. Está corregido desde la 1.2.2.
 
 Cada versión va firmada y la aplicación rechaza cualquier descarga que no coincida con esa firma. Los cambios de cada una están en «Notas de parche» y en [Releases](https://github.com/Nacho-mrg/memoria-proteccion-civil/releases).
+
+## Desinstalar
+
+En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicación, las copias de las carpetas, las cifras corregidas a mano y los archivos temporales. Tus carpetas originales, los Word y Excel que hayas guardado y el instalador descargado se quedan como están.
 
 ## Código
 
@@ -80,6 +92,7 @@ Cada versión va firmada y la aplicación rechaza cualquier descarga que no coin
 | `Lector.swift` | Lectura de los partes y recuento (Mac) |
 | `Memoria.swift` | Creación del Word y del Excel (Mac) |
 | `App.swift` | Ventana de la aplicación (Mac) |
+| `Almacen.swift` | Carpetas guardadas, ajustes y desinstalación (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
@@ -110,14 +123,16 @@ npx electron .
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.3 "Primer cambio" "Segundo cambio"
+./publicar.sh 1.2.4 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud. No subas a este repositorio partes, memorias ni archivos Excel, tampoco como ejemplo en una incidencia.
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia sin cifrar en la cuenta de usuario del ordenador. En un equipo compartido o que vayas a dejar de usar, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+
+No subas a este repositorio partes, memorias ni archivos Excel, tampoco como ejemplo en una incidencia.
 
 ## Versión anterior (1.2.0)
 

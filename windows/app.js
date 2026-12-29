@@ -1,6 +1,6 @@
 import { analizar, MES, NOMBRE, gente, fmt, totalHoras } from './lector.js';
 import { calcular, final, generarWord, generarExcel, aPNG, miles, ORDEN } from './memoria.js';
-const $ = i => document.getElementById(i), R = {}; let carpeta, A, man, usado, hecho = {}, ocupado = false;
+const $ = i => document.getElementById(i), R = {}; let destino, fichas = [], carpeta, A, man, usado, hecho = {}, ocupado = false;
 const CAMPOS = ['M', 'T', 'D', 'N', 'E', 'horas', 'vol', 'san', 'gen', 'inc'], CAB = ['Mes', 'Mañana', 'Tarde', 'Mañ.+tarde', 'Noche', 'Eventos', 'Servicios', 'Horas', 'Volunt.', 'Sanit.', 'General.', 'Incid.', 'Sin parte'];
 // guardias de las que hay asistencial o revisión de vehículo, pero no parte de actividad
 const sinActa = (A, m) => A.servicios.filter(s => s.sinParte && s.clase !== 'E' && (m == null || s.mes === m)), d2 = n => String(n).padStart(2, '0');
@@ -8,21 +8,31 @@ const lineaSinActa = s => `${d2(s.dia ?? 0)}/${d2(s.mes)} · ${NOMBRE[s.clase]} 
 const vacio = o => !o || Object.values(o).every(v => v == null || v === '');
 async function recursos(c) { for (const n of ['logo', 'marca', 'foto']) R[n] = new Uint8Array(await pc.recurso(n + '.png')); const p = await pc.portada(c).catch(() => null); if (p) try { R.foto = await aPNG(new Uint8Array(p)); } catch {} }
 function ver(res) { $('inicio').hidden = res; $('res').hidden = !res; }
-function cargando(si, p = 0) { ocupado = si; $('marcha').hidden = !si; $('nivel').style.width = 100 * p + '%'; $('pct').textContent = `${Math.floor(p * 100)} %`; $('elegir').hidden = si; $('sub').hidden = si; $('tit').textContent = si ? 'Leyendo los partes…' : 'Arrastra aquí la carpeta del año'; }
+const empaqueta = a => ({ ...a, mesesConPartes: [...a.mesesConPartes] }), desempaqueta = a => ({ ...a, mesesConPartes: new Set(a.mesesConPartes) });
+function lista() { const si = fichas.length > 0 && !ocupado; $('guardadas').hidden = !si; document.body.classList.toggle('lista-si', si);
+  $('lg').replaceChildren(...fichas.map(f => { const t = el('button', '', el('b', f.nombre), el('small', `Memoria de ${f.anio}, ${f.nPDF} PDF. Guardada el ${new Date(f.fecha).toLocaleDateString('es', { day: '2-digit', month: '2-digit', year: 'numeric' })}`)), a = el('button', 'Abrir'), q = el('button', 'Quitar'); t.className = 'fi'; t.title = f.origen; t.onclick = a.onclick = () => abrirCopia(f); a.setAttribute('aria-label', `Abrir ${f.nombre}`); q.setAttribute('aria-label', `Quitar ${f.nombre}`);
+    q.onclick = () => { $('dqt').textContent = `¿Quitar «${f.nombre}» de la aplicación?`; $('dqs').onclick = async () => { $('dq').close(); await pc.quitaCopia(f.id).catch(e => fallo('err', e.message)); await relista(); }; $('dq').showModal(); }; return el('li', '', t, a, q); })); }
+async function relista() { fichas = await pc.guardadas(); lista(); }
+function cargando(si, p = 0) { if (ocupado !== si) { ocupado = si; lista(); } $('marcha').hidden = !si; $('nivel').style.width = 100 * p + '%'; $('pct').textContent = `${Math.floor(p * 100)} %`; $('elegir').hidden = si; $('sub').hidden = si; $('tit').textContent = si ? 'Leyendo los partes…' : 'Arrastra aquí la carpeta del año'; }
 const fallo = (i, t) => { $(i).textContent = t; $(i).hidden = !t; };
 async function abrir(c) {
-  if (ocupado || !c) return; ver(false); fallo('err', ''); fallo('err2', ''); hecho = {}; cargando(true);
-  try { const a = await analizar(c, p => cargando(true, p));
+  if (!c) return; await leer(c, null, c.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '') || c, async a => { const r = await pc.guardaCopia(c, a.anio, a.nPDF, empaqueta(a)); if (r.error) fallo('err2', `Los partes se han leído, pero no se ha podido guardar la copia de la carpeta: ${r.error}`); await relista(); });
+}
+// si la carpeta guardada la leyó esta misma versión, no hace falta volver a leer los partes
+async function abrirCopia(f) { if (ocupado) return; let r; try { r = await pc.abreCopia(f.id); } catch (e) { return fallo('err', e.message); } await leer(r.carpeta, r.analisis && desempaqueta(r.analisis), r.destino, a => r.analisis || pc.guardaLectura(f.id, empaqueta(a))); }
+async function leer(c, lectura, d, despues) {
+  if (ocupado) return; ver(false); fallo('err', ''); fallo('err2', ''); hecho = {}; cargando(true);
+  try { const a = lectura || await analizar(c, p => cargando(true, p));
     if (!a.servicios.length && !a.intervenciones.length) throw new Error(a.nPDF ? `Hay ${a.nPDF} PDF, pero ninguno es un parte reconocible.` : 'No hay ningún PDF en esa carpeta.');
-    carpeta = c; A = a; man = await pc.manual(a.anio); man.meses ??= {}; usado = JSON.stringify(man); await recursos(c); pintar(); ver(true);
+    carpeta = c; destino = d; A = a; man = await pc.manual(a.anio); man.meses ??= {}; usado = JSON.stringify(man); await recursos(c); pintar(); ver(true); Promise.resolve(despues(a)).catch(e => fallo('err2', e.message));
   } catch (e) { fallo('err', e.message); } finally { cargando(false); }
 }
 async function generar() {
-  $('rehacer').disabled = $('bg').disabled = true; const r = await pc.guardar(carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), JSON.parse(JSON.stringify(man)));
+  $('rehacer').disabled = $('bg').disabled = true; const r = await pc.guardar(destino, A.anio, generarWord(A, man, R), generarExcel(A, man), JSON.parse(JSON.stringify(man)));
   fallo('err2', r.error || ''); if (!r.error) { hecho = r; usado = JSON.stringify(man); } estado();
 }
 function estado() {
-  $('creada').textContent = `Memoria ${A.anio}${hecho.word ? ' guardada' : ''}`; $('ruta').textContent = hecho.word || `Sin guardar todavía. El Word y el Excel irán a ${carpeta.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '')}`; for (const b of ['bw', 'bx', 'bv']) $(b).hidden = !hecho.word; $('bg').hidden = !!hecho.word; $('bg').disabled = false;
+  $('creada').textContent = `Memoria ${A.anio}${hecho.word ? ' guardada' : ''}`; $('ruta').textContent = hecho.word || (destino ? `Sin guardar todavía. El Word y el Excel irán a ${destino}` : 'Sin guardar todavía. Al guardar podrás elegir dónde.'); for (const b of ['bw', 'bx', 'bv']) $(b).hidden = !hecho.word; $('bg').hidden = !!hecho.word; $('bg').disabled = false;
   const c = !!hecho.word && JSON.stringify(man) !== usado; $('cambios').hidden = !c; $('rehacer').disabled = !c;
 }
 function casilla(calc, val, pone, nombre) { const i = document.createElement('input'); i.inputMode = 'numeric'; i.placeholder = calc; i.value = val ?? ''; i.setAttribute('aria-label', nombre); i.oninput = () => { i.value = i.value.replace(/\D/g, '').slice(0, 7); pone(i.value === '' ? undefined : +i.value); totales(); estado(); }; return i; }
@@ -79,13 +89,22 @@ const V = await pc.version(); let notas = V.notas; $('ver').textContent = `Versi
 const pintaNotas = (d, l) => $(d).replaceChildren(...l.flatMap(n => [el('h3', `Versión ${n.version} `, el('span', n.fecha.split('-').reverse().join('/') + (n.version === V.version ? ' · instalada' : ''))), el('ul', '', ...n.cambios.map(c => el('li', c)))]));
 $('not').onclick = async () => { pintaNotas('ln', notas); $('dn').showModal(); const r = await pc.buscar(); if (r.notas) { notas = r.notas; pintaNotas('ln', notas); } }; $('dnc').onclick = () => $('dn').close();
 let trabajando = false; const di = (t, p = '') => { $('dat').textContent = t; $('dap').textContent = p; }; $('da').oncancel = e => { if (trabajando) e.preventDefault(); }; $('dac').onclick = () => $('da').close(); pc.avance(p => { $('dag').value = p; $('dap').textContent = `Descargando… ${Math.floor(p * 100)} %`; });
+function ofrece(r) { di(`Hay una versión nueva: ${r.nueva}`, `Tienes la ${V.version}. Al instalarla, la aplicación se cerrará y se volverá a abrir sola.`); pintaNotas('la', r.pendientes); $('dag').hidden = true; $('dai').hidden = false; $('dac').textContent = 'Recordármelo más tarde'; }
 $('bus').onclick = async () => { di('Buscando actualizaciones…'); $('la').replaceChildren(); $('dai').hidden = true; $('dag').hidden = true; $('dac').textContent = 'Cerrar'; $('da').showModal(); const r = await pc.buscar();
   if (r.error) return di('No se ha podido buscar', r.error); notas = r.notas; if (!r.nueva) return di('Tienes la última versión', `La ${V.version} es la más reciente publicada.`);
-  di(`Hay una versión nueva: ${r.nueva}`, `Tienes la ${V.version}. La aplicación se cerrará y se volverá a abrir sola.`); pintaNotas('la', r.pendientes); $('dai').hidden = false; $('dac').textContent = 'Ahora no'; };
+  ofrece(r); };
 $('dai').onclick = async () => { trabajando = true; $('dai').hidden = true; $('dac').disabled = true; $('dag').value = 0; $('dag').hidden = false; $('dap').textContent = 'Descargando…'; const r = await pc.instalar(); trabajando = false; $('dac').disabled = false; $('dac').textContent = 'Cerrar'; $('dag').hidden = true;
   if (r.error) { di('No se ha podido actualizar', r.error); $('la').replaceChildren(); } else di('Instalando la versión nueva…', 'La aplicación se cerrará en un momento.'); };
+// ajustes
+const pasoAj = s => { $('dj1').hidden = s; $('dj2').hidden = !s; fallo('dje', ''); };
+$('aju').onclick = async () => { pasoAj(false); await relista(); const n = fichas.length, t = await pc.ocupa(); $('djo').textContent = n ? `${n} ${n === 1 ? 'carpeta ocupa' : 'carpetas ocupan'} ${(t / 1e6).toLocaleString('es', { maximumFractionDigits: 1 })} MB. Puedes quitarlas de una en una desde la pantalla de inicio.` : 'No hay ninguna carpeta guardada en la aplicación.'; $('djn').textContent = `Las copias de las carpetas guardadas dentro (${n}).`; $('dj').showModal(); };
+$('djc').onclick = () => $('dj').close(); $('djd').onclick = () => pasoAj(true); $('djx').onclick = () => pasoAj(false); $('dqc').onclick = () => $('dq').close();
+$('djs').onclick = async () => { $('djs').disabled = $('djx').disabled = true; const r = await pc.desinstalar(); if (r.error) { fallo('dje', r.error); $('djs').disabled = $('djx').disabled = false; } };
+await relista();
 const K = await pc.consola();
 if (K) try { const t0 = performance.now(); A = await analizar(K.carpeta); man = await pc.manual(A.anio); await recursos(K.carpeta); pc.log(`año ${A.anio} pdf ${A.nPDF} avisos ${A.avisos.length}`);
   for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = final(A, m, man); pc.log(`${m} calc n${c.n} ${ORDEN.map(k => k + c.t[k]).join(' ')} h${c.horas} v${c.vol} s${c.san} g${c.gen} i${c.inc} | final n${f.n} h${f.horas} s${f.san} g${f.gen} i${f.inc}`); }
   pc.log(`sin acta ${sinActa(A).length}`); for (const s of sinActa(A)) pc.log('SA ' + lineaSinActa(s));
   await pc.guardar(K.carpeta, A.anio, generarWord(A, man, R), generarExcel(A, man), man); pc.log(`${Math.round(performance.now() - t0)} ms`); pc.fin(0); } catch (e) { pc.log('FALLO ' + e.stack); pc.fin(1); }
+// al abrir: en silencio, sin avisar de nada si no hay conexión o ya está al día
+else { const r = await pc.buscar(); if (r.nueva) { while (document.querySelector('dialog[open]:not(#da)')) await new Promise(x => setTimeout(x, 500)); if (!$('da').open) { notas = r.notas; ofrece(r); $('da').showModal(); } } }

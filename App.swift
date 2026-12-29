@@ -27,28 +27,45 @@ final class Modelo: ObservableObject {
     @Published var error = ""
     @Published var word: URL?
     @Published var excel: URL?
+    @Published var guardadas = Almacen.lista()
+    var destino: URL?       // dónde se guardan el Word y el Excel; nil: se pregunta
     var cambiado: Bool { word != nil && usado != man }
     private var usado = Manual()
     func abrir(_ u: URL) {
         var dir: ObjCBool = false
         guard !ocupado else { return }
         guard FileManager.default.fileExists(atPath: u.path, isDirectory: &dir), dir.boolValue else { error = "Eso no es una carpeta. Arrastra la carpeta del año con los partes dentro."; return }
-        carpeta = u; ocupado = true; avance = 0; error = ""; word = nil; excel = nil; A = nil
+        leer(u, destino: u.deletingLastPathComponent()) { a in
+            do { try Almacen.guarda(u, a) } catch { DispatchQueue.main.async { self.error = "Los partes se han leído, pero no se ha podido guardar la copia de la carpeta: \(error.localizedDescription)" } }
+            let l = Almacen.lista(); DispatchQueue.main.async { self.guardadas = l } }
+    }
+    /// Abre una carpeta guardada. Si la leyó esta misma versión, no hace falta volver a leer los partes.
+    func abrir(_ f: Ficha) {
+        guard !ocupado else { return }
+        let p = Almacen.partes(f), d = URL(fileURLWithPath: f.origen).deletingLastPathComponent(), hay = FileManager.default.fileExists(atPath: d.path)
+        leer(p, destino: hay ? d : nil, lectura: Almacen.lectura(f)) { Almacen.guardaLectura(f, $0) }
+    }
+    func quitar(_ f: Ficha) { Almacen.quita(f); guardadas = Almacen.lista() }
+    private func leer(_ u: URL, destino d: URL?, lectura: Analisis? = nil, despues: @escaping (Analisis) -> Void) {
+        carpeta = u; destino = d; error = ""; word = nil; excel = nil; A = nil
+        if let l = lectura { man = cargarManual(l.anio); usado = man; A = l; return }
+        ocupado = true; avance = 0
         DispatchQueue.global(qos: .userInitiated).async {
             let a = analizar(u) { p in DispatchQueue.main.async { self.avance = p } }
             DispatchQueue.main.async {
                 self.ocupado = false
                 if a.servicios.isEmpty && a.intervenciones.isEmpty { self.error = a.nPDF == 0 ? "No hay ningún PDF en esa carpeta (o macOS no ha dado permiso para leerla)." : "Hay \(a.nPDF) PDF, pero ninguno es un parte reconocible."; return }
-                self.A = a; self.man = cargarManual(a.anio); self.usado = self.man } }
+                self.A = a; self.man = cargarManual(a.anio); self.usado = self.man
+                DispatchQueue.global(qos: .utility).async { despues(a) } } }
     }
     func generar() {
         guard let A, let c = carpeta else { return }
-        let dir = c.deletingLastPathComponent(), w = generarWord(A, man, A.anio, carpeta: c), x = generarExcel(A, man)
+        let w = generarWord(A, man, A.anio, carpeta: c), x = generarExcel(A, man)
         func escribir(_ d: URL) throws {
             let uw = libre(d, "Memoria \(A.anio)", "docx"), ux = libre(d, "Control de datos \(A.anio)", "xlsx")
             try w.write(to: uw); try x.write(to: ux); word = uw; excel = ux }
-        do { try escribir(dir) } catch {
-            let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = "No se puede guardar junto a la carpeta. Elige dónde guardar la memoria."; p.prompt = "Guardar aquí"
+        do { guard let d = destino else { throw Fallo("") }; try escribir(d) } catch {
+            let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = destino == nil ? "La carpeta original ya no está donde estaba. Elige dónde guardar la memoria." : "No se puede guardar junto a la carpeta. Elige dónde guardar la memoria."; p.prompt = "Guardar aquí"
             guard p.runModal() == .OK, let d = p.url else { self.error = "La memoria no se ha guardado."; return }
             do { try escribir(d) } catch { self.error = "No se ha podido guardar: \(error.localizedDescription)"; return } }
         guardarManual(man, A.anio); usado = man; error = ""
@@ -71,9 +88,9 @@ struct Casilla: View {
 extension Color { init(_ h: Int) { self.init(red: Double(h >> 16 & 255)/255, green: Double(h >> 8 & 255)/255, blue: Double(h & 255)/255) } }
 let AZUL = Color(0x1a3f94), AZUL2 = AZUL, NARANJA = Color(0xf7901e), FALTA = NARANJA, EVENTO = Color(0x5f8fe0), TINTA = Color(0x1c2433), GRIS = Color(0x5b6475), HIELO = Color(0xf2f4f8), LINEA = Color(0xdfe3ea), ROJO = Color(0xb3261e)
 struct Logo: View { var alto: CGFloat; var body: some View { if let i = NSImage(contentsOf: RECURSOS.appendingPathComponent("logo-app.png")) { Image(nsImage: i).resizable().interpolation(.high).scaledToFit().frame(height: alto).accessibilityLabel("Protección Civil Guadarrama") } } }
-struct Boton: ButtonStyle { var lleno = false; @Environment(\.isEnabled) var activo
-    func makeBody(configuration c: Configuration) -> some View { c.label.padding(.horizontal, 14).padding(.vertical, 7).foregroundColor(lleno ? .white : AZUL)
-        .background(RoundedRectangle(cornerRadius: 7).fill(lleno ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(lleno ? AZUL : Color(0x9fb0cf))).opacity(!activo ? 0.5 : c.isPressed ? 0.75 : 1).contentShape(Rectangle()) } }
+struct Boton: ButtonStyle { var lleno = false; var rojo = false; @Environment(\.isEnabled) var activo
+    func makeBody(configuration c: Configuration) -> some View { c.label.padding(.horizontal, 14).padding(.vertical, 7).foregroundColor(lleno ? .white : rojo ? ROJO : AZUL)
+        .background(RoundedRectangle(cornerRadius: 7).fill(lleno ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(lleno ? AZUL : rojo ? ROJO : Color(0x9fb0cf))).opacity(!activo ? 0.5 : c.isPressed ? 0.75 : 1).contentShape(Rectangle()) } }
 func plural(_ n: Int, _ u: String, _ v: String) -> String { "\(n) \(n == 1 ? u : v)" }
 func describe(_ s: Servicio) -> String { "\(s.titulo.isEmpty ? NOMBRE[s.clase]! : s.titulo): " + (s.sinParte ? "falta el parte de actividad" : "\(plural(s.gente, "voluntario", "voluntarios")), \(fmt(s.horas)) horas") }
 
@@ -99,7 +116,7 @@ struct Cuadrante: View { let A: Analisis; @State private var sel = ""
             }.buttonStyle(.plain).help(t).accessibilityLabel(t) } }
 }
 struct Vista: View {
-    @StateObject var M = Modelo(); @State private var encima = false; @State private var mesTexto = 1; @State var pestana = 0; @State private var medida = 0
+    @StateObject var M = Modelo(); @State private var encima = false; @State private var mesTexto = 1; @State var pestana = 0; @State private var quitar: Ficha?; @State private var medida = 0
     func campo(_ m: Int, _ k: WritableKeyPath<MesManual, Int?>) -> Binding<Int?> {
         Binding(get: { M.man.meses["\(m)"]?[keyPath: k] }, set: { var x = M.man.meses["\(m)"] ?? MesManual(); x[keyPath: k] = $0; M.man.meses["\(m)"] = x == MesManual() ? nil : x }) }
     func ant(_ k: WritableKeyPath<Anterior, Int?>) -> Binding<Int?> {
@@ -116,7 +133,7 @@ struct Vista: View {
     }
     var inicio: some View {
         VStack(spacing: 12) {
-            Logo(alto: 290).padding(.bottom, 14)
+            Logo(alto: hayLista ? 170 : 290).padding(.bottom, hayLista ? 4 : 14)
             Text(M.ocupado ? "Leyendo los partes…" : "Arrastra aquí la carpeta del año").font(.system(size: 28, weight: .semibold)).foregroundColor(AZUL)
             if M.ocupado {
                 HStack(spacing: 12) { ZStack(alignment: .leading) { Capsule().fill(LINEA); Capsule().fill(NARANJA).frame(width: 320*M.avance).animation(.linear(duration: 0.25), value: M.avance) }.frame(width: 320, height: 6); Text("\(Int(M.avance*100)) %").monospacedDigit().frame(width: 44, alignment: .leading) }.padding(.top, 6)
@@ -125,8 +142,23 @@ struct Vista: View {
                 Button("Elegir carpeta…", action: elegir).buttonStyle(Boton(lleno: true)).font(.system(size: 15)).padding(.top, 8)
             }
             if !M.error.isEmpty { Text(M.error).foregroundColor(ROJO) }
+            if hayLista { lista }
         }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(encima ? NARANJA : Color(0xc3cad6), style: StrokeStyle(lineWidth: 2, dash: encima ? [] : [7, 6]))).padding(28)
+    }
+    var hayLista: Bool { !M.guardadas.isEmpty && !M.ocupado }
+    var lista: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Carpetas guardadas").font(.system(size: 16, weight: .semibold))
+            Text("Se abren desde la copia que hay en la aplicación. Si has añadido partes, vuelve a meter la carpeta para actualizarla.").font(.system(size: 13)).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true)
+            ScrollView { VStack(spacing: 0) { ForEach(M.guardadas) { f in
+                LINEA.frame(height: 1)
+                HStack(spacing: 10) {
+                    Button { M.abrir(f) } label: { HStack { VStack(alignment: .leading, spacing: 1) { Text(f.nombre).fontWeight(.semibold).foregroundColor(AZUL).lineLimit(1); Text("Memoria de \(String(f.anio)), \(plural(f.nPDF, "PDF", "PDF")). Guardada el \(f.fecha.formatted(.dateTime.day().month(.twoDigits).year().locale(Locale(identifier: "es"))))").font(.system(size: 12)).foregroundColor(GRIS) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain).help(f.origen)
+                    Button("Abrir") { M.abrir(f) }.buttonStyle(Boton()); Button("Quitar") { quitar = f }.buttonStyle(Boton())
+                }.padding(.vertical, 7).padding(.trailing, 6) } } }.frame(maxHeight: min(CGFloat(M.guardadas.count) * 48, 192))
+        }.frame(maxWidth: 620).padding(.top, 14)
+        .alert("¿Quitar «\(quitar?.nombre ?? "")» de la aplicación?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { f in Button("Quitar", role: .destructive) { M.quitar(f) }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Se borra la copia guardada aquí. La carpeta original no se toca.") }
     }
     func elegir() { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.prompt = "Usar esta carpeta"; if p.runModal() == .OK, let u = p.url { M.abrir(u) } }
     func cifra(_ n: Int, _ t: String, _ p: String, _ alerta: Bool = false, primera: Bool = false) -> some View {
@@ -141,7 +173,7 @@ struct Vista: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Logo(alto: 86).padding(.trailing, 6)
-                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) guardada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "Sin guardar todavía. El Word y el Excel irán a \(M.carpeta?.deletingLastPathComponent().path ?? "")").font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2) }
+                VStack(alignment: .leading, spacing: 2) { Text(M.word == nil ? "Memoria \(String(A.anio))" : "Memoria \(String(A.anio)) guardada").font(.system(size: 25, weight: .bold)).foregroundColor(AZUL); Text(M.word?.path ?? "Sin guardar todavía. " + (M.destino.map { "El Word y el Excel irán a \($0.path)" } ?? "Al guardar podrás elegir dónde.")).font(.system(size: 12)).foregroundColor(GRIS).textSelection(.enabled).lineLimit(2) }
                 Spacer(minLength: 10)
                 if M.word == nil { Button("Guardar Word y Excel") { M.generar() }.buttonStyle(Boton(lleno: true)) } else {
                 Button("Abrir Word") { if let u = M.word { NSWorkspace.shared.open(u) } }.buttonStyle(Boton(lleno: true)).keyboardShortcut(.defaultAction)
@@ -221,9 +253,10 @@ struct Principal: App {
 }
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let A = analizar(c) { _ in }
-    for (n, w, h) in [("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300)] {
-        let M = Modelo(); if n != "m0" { M.A = A; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx") }; M.carpeta = c }
-        let v = NSHostingView(rootView: Vista(M: M, pestana: n == "m2" ? 1 : n == "m3" ? 2 : 0)); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
+    let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
+    for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300)] {
+        let M = Modelo(); M.guardadas = n == "m6" ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n < "m6" && n != "m0" { M.A = A; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx") }; M.carpeta = c }
+        let v = NSHostingView(rootView: n == "m8" || n == "m9" ? AnyView(Ajustes(cerrar: {}, seguro: n == "m9")) : AnyView(Vista(M: M, pestana: n == "m2" ? 1 : n == "m3" ? 2 : 0))); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = v; v.frame = NSRect(x: 0, y: 0, width: w, height: h); v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(n).png")) } }
     exit(0)
