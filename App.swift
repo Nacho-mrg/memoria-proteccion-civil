@@ -32,6 +32,8 @@ final class Modelo: ObservableObject {
     var destino: URL?       // dónde se guardan el Word y el Excel; nil: se pregunta
     var cambiado: Bool { word != nil && usado != man }
     private var usado = Manual()
+    private var de: String?      // de qué cuenta es lo que se ve
+    @MainActor func entra() { if de != Cerrojo.uno.uid { A = nil; leida = nil; man = Manual(); usado = Manual(); carpeta = nil; destino = nil; portada = { nil }; word = nil; pdf = nil; excel = nil; informe = nil; revisados = []; error = "" }; de = Cerrojo.uno.uid; recargar() }
     func recargar() { guardadas = Almacen.lista(); alteradas = Almacen.alteradas().count; do { hist = try Historico.cargar(); histAlterado = false } catch { hist = nil; histAlterado = true } }
     @MainActor private func ocupa(_ si: Bool) { Cerrojo.uno.ocupada = si }
     @MainActor func abrir(_ u: URL) {
@@ -162,7 +164,7 @@ struct Vista: View {
             _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { M.abrir(u) } } }; return true }
         .onOpenURL { M.abrir($0) }
         .task { if !suelta, C.paso == .preparando { await C.arrancar() } }
-        .onChange(of: C.paso) { p in if p == .abierta { M.recargar() } else { periodo = false; quitar = nil; quitarH = false } }
+        .onChange(of: C.paso) { p in if p == .abierta { M.entra() } else { periodo = false; quitar = nil; quitarH = false } }
         .sheet(isPresented: $periodo) { Informe(M: M, cerrar: { periodo = false }, per: ultimo) }
     }
     /// El último mes con datos
@@ -315,20 +317,23 @@ struct UnevenBar: Shape { var lado = false      // redondeada solo en el extremo
 struct Principal: App {
     var body: some Scene { WindowGroup("PC Administración") { Vista() }.defaultSize(width: 1080, height: 860).commands { CommandGroup(replacing: .newItem) {} } }
 }
+#if PRUEBAS      // consola y capturas: solo al compilar con -D PRUEBAS. La aplicación publicada siempre pide la cuenta
 @MainActor func fotos(_ c: URL, _ dir: String) {
     let arg = CommandLine.arguments, H = arg.firstIndex(of: "--historico").flatMap { try? leerHistorico(Data(contentsOf: URL(fileURLWithPath: arg[$0+1])), "historico.xlsx") }, P = analizar(c) { _ in }, A = combinar(P, H); if arg.contains("--minimo") { Cerrojo.uno.opciones.minimo = 40 }
     let ficha = { (n: String, i: Int) in Ficha(id: "\(i)", nombre: n, anio: 2027 - i, nPDF: 377 - 9*i, fecha: Date(), origen: "/" + n) }
     for (n, w, h) in [("m6", 1080.0, 860.0), ("m7", 940, 640), ("m8", 520, 440), ("m9", 520, 440), ("m0", 1080.0, 860.0), ("m1", 1080, 860), ("m2", 1080, 860), ("m3", 1080, 860), ("m4", 940, 640), ("m5", 1080, 1300), ("c1", 940, 640), ("c2", 940, 640), ("c3", 520, 370), ("c4", 940, 640), ("g1", 1728, 1080), ("g2", 1728, 1080), ("g3", 1728, 1080), ("g6", 1728, 1080), ("x1", 2560, 1410), ("x6", 2560, 1410), ("t2", 1080, 860), ("t3", 1080, 860), ("t4", 1080, 860), ("t5", 940, 640), ("u2", 1728, 1080), ("u3", 1728, 1080), ("u4", 1728, 1080), ("p9", 520, 360)] {
         let k = n.last!, G = n.hasPrefix("g") || n.hasPrefix("x"); let M = Modelo(); M.hist = (G && k == "6") || n == "m6" || n == "m7" ? H : nil; M.guardadas = n == "m6" || (G && k == "6") ? [ficha("2027", 0), ficha("2026", 1)] : n == "m7" ? (0..<6).map { ficha("\(2027 - $0)", $0) } : []; if n == "c4" { M.alteradas = 1; M.histAlterado = true }; let N = n.hasPrefix("t") || n.hasPrefix("u") || n == "p9"; if N || (G && k != "6") || n.hasPrefix("m") && n < "m6" && n != "m0" { M.A = A; M.leida = P; if n != "m2" { M.word = c.deletingLastPathComponent().appendingPathComponent("Memoria \(A.anio).docx"); M.pdf = M.word; M.excel = M.word }; M.carpeta = c }
-        if n.hasPrefix("c") { Cerrojo.uno.paso = n == "c2" ? .danada : .bloqueada; Cerrojo.uno.conClave = true }
-        let v = NSHostingView(rootView: n == "c3" ? AnyView(Contrasena(quitar: false, cerrar: {})) : n == "m8" || n == "m9" ? AnyView(Ajustes(cerrar: {}, seguro: n == "m9")) : n == "p9" ? AnyView(Informe(M: M, cerrar: {}, per: Periodo.trimestre[0])) : AnyView(Vista(M: M, suelta: n != "c1" && n != "c2", pestana: N ? Int(String(k))! : k == "2" && !n.hasPrefix("c") ? 1 : k == "3" && !n.hasPrefix("c") ? 5 : 0))); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
+        if n.hasPrefix("c") { Cerrojo.uno.paso = n == "c2" ? .crearPin : ProcessInfo.processInfo.environment["PASO"] == "pin" ? .pin : .entrar; Cerrojo.uno.va.correo = "ana@prueba.test" }
+        let v = NSHostingView(rootView: n == "c3" ? AnyView(Cambio(pin: true, cerrar: { _ in })) : n == "m8" || n == "m9" ? AnyView(Ajustes(cerrar: {}, seguro: n == "m9")) : n == "p9" ? AnyView(Informe(M: M, cerrar: {}, per: Periodo.trimestre[0])) : AnyView(Vista(M: M, suelta: n != "c1" && n != "c2", pestana: N ? Int(String(k))! : k == "2" && !n.hasPrefix("c") ? 1 : k == "3" && !n.hasPrefix("c") ? 5 : 0))); let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = v; v.frame = NSRect(x: 0, y: 0, width: w, height: h); v.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/\(n).png")) } }
     exit(0)
 }
+#endif
 @main struct Arranque {
     static func main() {
         let a = CommandLine.arguments
+        #if PRUEBAS
         if a.count >= 4, a[1] == "--consola" {       // para probar sin ventana
             func op(_ k: String) -> String? { a.firstIndex(of: k).map { a[$0+1] } }
             var P = Analisis(); if let y = op("--anio") { P.anio = Int(y)! } else { P = analizar(URL(fileURLWithPath: a[2])) }
@@ -340,10 +345,12 @@ struct Principal: App {
             print("tipos", TIPOS.indices.map { i in "\(r.avisos.filter { tipo($0) == i }.count)" }.joined(separator: " "), "sin mes", mesesDeAvisos(r).filter { $0 == nil }.count, "vacíos", r.cruce?.vacios.map(String.init).joined(separator: " ") ?? "-")
             if let c = conNombre(r) { print("NOMBRE", c.con, c.total) }; for v in voluntarios(r) { print("VOL", v.id, v.guardias, v.eventos, fmt(v.total), fmt(v.partes), corta(v.mes, v.dia)) }; for v in vehiculos(r) { print("VEH", v.id, v.rev.map(String.init).joined(separator: ","), v.ultima.map { corta($0.mes, $0.dia) } ?? "-", v.inc.count) }
             let w = generarWord(r, man, r.anio, portada: portadaDe(URL(fileURLWithPath: a[2])), per); try! w.word.write(to: o.appendingPathComponent("prueba.docx")); try! w.pdf.write(to: o.appendingPathComponent("prueba.pdf")); try! excelVoluntarios(r, 40).write(to: o.appendingPathComponent("voluntarios.xlsx"))
-            try! generarExcel(r, man, per).write(to: o.appendingPathComponent("prueba.xlsx"))
+            try! generarExcel(r, man, per).write(to: o.appendingPathComponent("prueba.xlsx")); return
         } else if a.count >= 4, a[1] == "--foto" {       // capturas de la ventana para revisar el diseño
-            Task { @MainActor in fotos(URL(fileURLWithPath: a[2]), a[3]) }; NSApplication.shared.setActivationPolicy(.prohibited); NSApplication.shared.run()
-        } else if a.contains("--actualizar") {       // busca e instala sin ventana
+            Task { @MainActor in fotos(URL(fileURLWithPath: a[2]), a[3]) }; NSApplication.shared.setActivationPolicy(.prohibited); NSApplication.shared.run(); return
+        }
+        #endif
+        if a.contains("--actualizar") {       // busca e instala sin ventana
             Task { @MainActor in let u = Actualizador(); await u.buscar(); print(VERSION, u.paso, u.nueva?.version ?? "-"); if u.paso == .hay { await u.instalar(); print(u.paso) }; exit(0) }
             RunLoop.main.run()
         } else { renombrar(); Principal.main() }

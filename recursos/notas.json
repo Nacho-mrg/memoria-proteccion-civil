@@ -1,5 +1,17 @@
 [
  {
+  "version": "2.0.0.0",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Para entrar en la aplicación hace falta una cuenta, con el correo y la contraseña que da la agrupación. La primera vez se pide poner una contraseña propia.",
+   "La contraseña que tenía la aplicación se cambia por un PIN de 6 cifras, que creas tú al entrar y es el mismo en todos tus equipos.",
+   "En Ajustes puedes cambiar la contraseña, cambiar el PIN y cerrar sesión. Si olvidas la contraseña, te llega un correo para poner otra.",
+   "Cada cuenta tiene sus partes, su histórico y sus correcciones aparte, aunque se use el mismo ordenador.",
+   "Lo que ya tenías guardado pasa a la primera cuenta que entre en ese ordenador. Si tenía contraseña, se pide esa vez y no más.",
+   "Sin internet se puede seguir usando hasta 7 días. Los partes, el histórico y las memorias siguen sin salir del ordenador."
+  ]
+ },
+ {
   "version": "1.2.6.1",
   "fecha": "2026-12-29",
   "cambios": [

@@ -94,7 +94,7 @@ struct Pie: View { var esc: CGFloat = 1; @ObservedObject var C = Cerrojo.uno
         HStack(spacing: 10) {
             Text("PC Administración").fontWeight(.semibold).foregroundColor(TINTA); Text("Versión \(VERSION)").foregroundColor(GRIS)
             Spacer()
-            if C.conClave && C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 14).disabled(C.ocupada) }
+            if C.paso == .abierta { Button("Bloquear") { C.bloquear() }.padding(.trailing, 14).disabled(C.ocupada) }
             Button("Ajustes") { verAjustes = true }.padding(.trailing, 14).disabled(C.paso != .abierta).opacity(C.paso == .abierta ? 1 : 0.45)
             Button("Notas de parche") { verNotas = true; Task { await U.refrescarNotas() } }
             Button("Buscar actualizaciones") { verNueva = true; Task { await U.buscar() } }.padding(.leading, 14)

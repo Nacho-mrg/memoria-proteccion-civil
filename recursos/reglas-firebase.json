@@ -1,0 +1,18 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "pines": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['id', 'sal', 'vueltas', 'huella'])",
+        "id": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "sal": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "vueltas": { ".validate": "newData.isNumber() && newData.val() >= 100000" },
+        "huella": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "$otro": { ".validate": false }
+      }
+    }
+  }
+}

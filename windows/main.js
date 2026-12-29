@@ -2,7 +2,8 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, net } = require('elect
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { spawn } = require('child_process');
 const REC = path.join(__dirname, 'recursos');
 const arg = process.argv.indexOf('--consola'), opcion = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const consola = arg > 0 ? { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio'), periodo: opcion('--periodo'), sinVacios: process.argv.includes('--sin-vacios') } : null;
+const consola = arg > 0 && !app.isPackaged ?      // solo para pruebas: la aplicación instalada siempre pide la cuenta
+  { carpeta: process.argv[arg + 1], salida: process.argv[arg + 2], historico: opcion('--historico'), anio: opcion('--anio'), periodo: opcion('--periodo'), sinVacios: process.argv.includes('--sin-vacios') } : null;
 let win, ocr;
 // los datos siguen en la carpeta de siempre, aunque la aplicación haya cambiado de nombre en la 1.2.5.1
 if (path.basename(app.getPath('userData')) === 'PC Administracion') app.setPath('userData', path.join(app.getPath('appData'), 'Memoria Proteccion Civil'));
@@ -18,12 +19,10 @@ function pdfs(dir) {
 }
 const leerJSON = p => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 // lo guardado va cifrado: caja.js. En las pruebas por consola no se abre.
-let _caja; const caja = () => _caja ??= require('./caja.js')(app.getPath('userData')), estadoCaja = () => ({ conClave: caja().conClave(), minimo: caja().MINIMO });
-ipcMain.handle('arrancar', () => { if (consola) return { paso: 'abierta', conClave: false }; try { return { paso: caja().arrancar(), ...estadoCaja() }; } catch (e) { return { paso: 'error', error: e.message }; } });
-ipcMain.handle('abreClave', (_, c) => caja().abrir(String(c))); ipcMain.handle('bloquear', () => caja().bloquear());
-ipcMain.handle('ponClave', (_, nueva, actual) => { const c = caja(); if (c.conClave() && !c.vale(String(actual))) return { error: 'La contraseña actual no es correcta.' }; if (nueva !== null && [...String(nueva)].length < c.MINIMO) return { error: `La contraseña nueva tiene que tener al menos ${c.MINIMO} caracteres.` };
-  try { c.ponerClave(nueva); return estadoCaja(); } catch (e) { return { error: `No se ha podido cambiar: ${e.message} Todo sigue como estaba.` }; } });
-ipcMain.handle('vaciar', () => { try { caja().vaciar(); return estadoCaja(); } catch (e) { return { error: e.message }; } });
+let _caja, _cuenta; const caja = () => _caja ??= require('./caja.js')(app.getPath('userData'));
+const PRUEBAS = !app.isPackaged && process.env.MEMORIA_CUENTAS ? { cuentas: process.env.MEMORIA_CUENTAS, sesion: process.env.MEMORIA_CUENTAS, pines: process.env.MEMORIA_CUENTAS } : null;
+const cuenta = () => _cuenta ??= require('./cuenta.js')({ caja: caja(), pide: (u, o) => net.fetch(u, o), conf: leerJSON(path.join(REC, 'cuentas.json')), base: PRUEBAS });
+ipcMain.handle('cuenta', async (_, que, ...a) => { if (consola) return { paso: 'abierta' }; const c = cuenta(); return Object.hasOwn(c, que) ? c[que](...a) : { error: 'Orden desconocida.' }; });
 // nunca pisa un archivo: añade (2), (3)… Los que van juntos llevan el mismo número
 function libres(dir, l) { for (let n = 1; ; n++) { const p = l.map(([b, e]) => path.join(dir, `${b}${n > 1 ? ` (${n})` : ''}.${e}`)); if (!p.some(x => fs.existsSync(x))) return p; } }
 // el PDF lo imprime una ventana que no se ve, con las piezas colocadas por papel.js

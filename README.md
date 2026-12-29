@@ -4,7 +4,7 @@
 
 Aplicación de Protección Civil Guadarrama para Mac y Windows. Hasta la 1.2.5 se llamaba «Memoria Protección Civil». Crea la memoria anual de la agrupación, en Word y en PDF, a partir de los partes. Le das la carpeta del año y ella lee los partes, hace el recuento y redacta el documento. También hace informes de un mes o de un trimestre, y enseña las horas de cada voluntario y el estado de los vehículos.
 
-Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a GitHub para mirar si hay una versión nueva.
+Los partes se leen y se guardan en tu ordenador: no se envían a ningún sitio. La aplicación solo se conecta a internet para comprobar tu cuenta (Firebase, de Google) y para mirar si hay una versión nueva (GitHub).
 
 ![Panel con el cuadrante del año](capturas/panel.png)
 
@@ -99,19 +99,26 @@ Puede haber servicios en el histórico sin ningún asistente apuntado. Suman com
 
 Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
-### Contraseña y archivos protegidos
+### Cuenta, PIN y archivos protegidos
 
-En «Ajustes», pulsa «Poner contraseña…». La aplicación la pedirá al abrirse, y con «Bloquear» puedes cerrarla sin salir. Todo se queda en tu ordenador: no hay cuentas ni internet de por medio.
+Desde la 2.0.0.0 hace falta una cuenta para entrar. Las crea quien administra la agrupación; en la aplicación no se pueden crear.
 
-Con contraseña, la aplicación se bloquea sola tras 10 minutos sin usarla. En «Ajustes» puedes cambiar el tiempo o quitarlo.
+1. Escribe el correo y la contraseña que te han dado. La primera vez se pide cambiarla por una propia.
+2. Si el ordenador tenía datos de una versión anterior, pasan a la primera cuenta que entre. Si tenían contraseña, se pide esa vez.
+3. Crea un PIN de 6 cifras. A partir de ahí se entra solo con el PIN, y es el mismo en todos tus equipos.
 
-Apunta la contraseña en un sitio seguro. **Si se olvida, no se puede recuperar**: hay que borrar lo guardado y volver a meter las carpetas y el histórico.
+La aplicación se bloquea sola tras 10 minutos sin usarla. En «Ajustes» puedes cambiar ese tiempo, la contraseña y el PIN, o cerrar la sesión.
 
-Los partes, el histórico y las cifras corregidas a mano se guardan cifrados, tengas contraseña o no. Si alguien cambia, intercambia o borra desde fuera uno de esos archivos, la aplicación lo avisa y no lo usa.
+- **Has olvidado la contraseña:** pulsa «He olvidado la contraseña» y te llegará un correo para poner otra. Al entrar con ella, la aplicación pide el PIN de ese equipo para abrir lo guardado.
+- **Has olvidado el PIN:** entra con el correo y la contraseña y crea otro. No se pierde nada. Lo mismo pasa tras 5 intentos fallidos.
+- **Has olvidado las dos cosas:** lo guardado en ese equipo no se puede recuperar. Hay que volver a meter las carpetas y el histórico.
+- **Sin internet:** se puede entrar con el PIN hasta 7 días después de la última comprobación. Si se desactiva una cuenta, deja de abrir en cuanto el equipo se conecta.
+
+Cada cuenta tiene lo suyo aparte, aunque compartan ordenador. Los partes, el histórico y las cifras corregidas a mano se guardan cifrados. Si alguien cambia, intercambia o borra desde fuera uno de esos archivos, la aplicación lo avisa y no lo usa.
 
 Lo que no protege:
 
-- **Sin contraseña**, la clave está guardada en el mismo ordenador. Se detectan los cambios hechos a mano, pero no se frena a alguien con conocimientos.
+- **Un PIN tiene solo un millón de combinaciones.** Frena a quien se siente delante del ordenador, pero no a alguien con conocimientos que se lleve copiados los archivos.
 - **Los archivos de fuera**: tus carpetas originales, tu Excel y los Word, PDF y Excel que genera la aplicación siguen siendo archivos normales.
 - **El borrado y las copias antiguas**: quien use tu cuenta del ordenador puede borrar lo guardado o reponer una copia anterior completa. Guarda siempre los originales.
 
@@ -163,15 +170,17 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `App.swift` | Ventana de la aplicación (Mac) |
 | `Almacen.swift` | Carpetas guardadas, ajustes y desinstalación (Mac) |
 | `Historico.swift` | Lectura del histórico en Excel y cruce con los partes (Mac) |
-| `Caja.swift` | Cifrado de lo guardado y contraseña (Mac) |
+| `Cuenta.swift` | Inicio de sesión y PIN (Mac) |
+| `Caja.swift` | Cifrado de lo guardado y pantallas de entrada (Mac) |
 | `Actualizador.swift` | Actualizaciones y notas de parche (Mac) |
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
-| `recursos/` | Imágenes, notas de parche y dirección de las actualizaciones |
+| `recursos/` | Imágenes, notas de parche, dirección de las actualizaciones y datos públicos del proyecto de Firebase |
+| `recursos/reglas-firebase.json` | Reglas que hay que poner en Realtime Database |
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |
 
-Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
+Las reglas de lectura están escritas dos veces, en `Lector.swift` y en `windows/lector.js`. Las del histórico, en `Historico.swift` y en `windows/historico.js`. Las de avisos, voluntarios, vehículos y periodos, en `Informes.swift` y en `windows/informes.js`. Las del cifrado, en `Caja.swift` y en `windows/caja.js`. Las de la cuenta, en `Cuenta.swift` y en `windows/cuenta.js`. Si cambias una, cambia la otra para que las dos versiones den las mismas cifras.
 
 ### Compilar
 
@@ -192,17 +201,21 @@ npm install
 npx electron .
 ```
 
+### Cuentas
+
+En la consola de Firebase, en Authentication, se crean y se desactivan los usuarios. Hay que tener desmarcada la opción que permite crear cuentas desde fuera. En Realtime Database se pegan las reglas de `recursos/reglas-firebase.json`, para que cada usuario solo llegue a lo suyo. La clave de `recursos/cuentas.json` identifica el proyecto y no es secreta.
+
 ### Publicar una versión
 
 ```bash
-./publicar.sh 1.2.7 "Primer cambio" "Segundo cambio"
+./publicar.sh 2.0.1 "Primer cambio" "Segundo cambio"
 ```
 
 Hacen falta permiso en este repositorio y la clave privada de publicación, que no está aquí.
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. En un equipo compartido, ponle contraseña. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase solo llegan el correo, la contraseña, la sesión y una huella del PIN con la que se comprueba; nunca los partes ni las memorias. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
 No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 
