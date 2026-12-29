@@ -1,7 +1,7 @@
 import { analizar, MES, NOMBRE, gente, fmt, totalHoras } from './lector.js';
 import { leerHistorico, unir, combinar, aniosDe } from './historico.js';
 import { calcular, final, generarWord, generarExcel, libro, aPNG, miles, ORDEN } from './memoria.js';
-import { ANUAL, MENSUAL, TRIMESTRE, SEMESTRE, tituloPer, clave, TIPOS, tipo, mesesDeAvisos, voluntarios, vehiculos, hojasVoluntarios, corta } from './informes.js';
+import { ANUAL, MENSUAL, TRIMESTRE, SEMESTRE, tituloPer, clave, TIPOS, tipo, mesesDeAvisos, voluntarios, conNombre, vehiculos, hojasVoluntarios, corta } from './informes.js';
 import * as pest from './pestanas.js';
 const $ = i => document.getElementById(i), R = {}; let destino, fichas = [], hist = null, leida, carpeta, origen = null, revisados = new Set(), ops = { bloqueo: 10, minimo: 0 }, A, man, usado, hecho = {}, ocupado = false;
 const CAMPOS = ['M', 'T', 'D', 'N', 'E', 'horas', 'vol', 'san', 'gen', 'inc'], CAB = ['Mes', 'Mañana', 'Tarde', 'Mañ.+tarde', 'Noche', 'Eventos', 'Servicios', 'Horas', 'Volunt.', 'Sanit.', 'General.', 'Incid.', 'Sin parte'];
@@ -88,7 +88,7 @@ const extras = () => { const n = pest.pendientes(ctx); $('na').textContent = n ?
 const ctx = { get A() { return A; }, get leida() { return leida; }, get origen() { return origen; }, get revisados() { return revisados; }, get ops() { return ops; },
   revisa(l, s) { for (const a of l) if (s) revisados.add(clave(a)); else revisados.delete(clave(a)); pc.guardaRevisados(A.anio, [...revisados].sort()).catch(e => fallo('err2', `No se ha podido apuntar lo revisado: ${e.message}`)); const y = $('zona').scrollTop; extras(); $('zona').scrollTop = y; },
   minimo(n) { ops.minimo = n; pc.guardaAjustes(ops).catch(() => {}); }, abreParte: async o => fallo('err2', await pc.abreParte(origen, o)),
-  guardaVol: async V => fallo('err2', (await pc.guardaExcel(`Voluntarios ${leida.anio}`, libro(hojasVoluntarios(V, ops.minimo)), 'Elige dónde guardar el Excel de voluntarios. Lleva datos personales.')).error) };
+  guardaVol: async V => fallo('err2', (await pc.guardaExcel(`Voluntarios ${leida.anio}`, libro(hojasVoluntarios(V, ops.minimo, A)), 'Elige dónde guardar el Excel de voluntarios. Lleva datos personales.')).error) };
 $('vaci').onchange = () => { if ($('vaci').checked) delete man.sinGente; else man.sinGente = true; A = cruza(); pintar(); cambia('datos'); $('vaci').focus(); };
 // informe de un periodo
 const PER = [...MENSUAL, ...TRIMESTRE, ...SEMESTRE]; let inf = null; const grupo = (t, l) => { const g = document.createElement('optgroup'); g.label = t; g.append(...l.map(p => new Option(tituloPer(p), PER.indexOf(p)))); return g; }; $('dps').append(grupo('Meses', MENSUAL), grupo('Trimestres', TRIMESTRE), grupo('Semestres', SEMESTRE));
@@ -156,7 +156,7 @@ if (K) try { const t0 = performance.now(); const P = K.anio ? { anio: +K.anio, s
   for (let m = 1; m <= 12; m++) { const c = calcular(A, m), f = final(A, m, man); pc.log(`${m} calc n${c.n} ${ORDEN.map(k => k + c.t[k]).join(' ')} h${c.horas} v${c.vol} s${c.san} g${c.gen} i${c.inc} | final n${f.n} h${f.horas} s${f.san} g${f.gen} i${f.inc}`); }
   pc.log(`sin acta ${sinActa(A).length}`); for (const s of sinActa(A)) pc.log('SA ' + lineaSinActa(s));
   pc.log(`tipos ${TIPOS.map((_, i) => A.avisos.filter(a => tipo(a) === i).length).join(' ')} sin mes ${mesesDeAvisos(A).filter(m => m == null).length} vacíos ${A.cruce ? A.cruce.vacios.join(' ') : '-'}`);
-  for (const v of voluntarios(P)) pc.log(`VOL ${v.id} ${v.guardias} ${v.eventos} ${fmt(v.total)} ${corta(v.mes, v.dia)}`); for (const v of vehiculos(A)) pc.log(`VEH ${v.id} ${v.rev.join(',')} ${v.ultima ? corta(v.ultima.mes, v.ultima.dia) : '-'} ${v.inc.length}`);
+  if (A.cruce) pc.log('NOMBRE ' + conNombre(A).join(' ')); for (const v of voluntarios(A)) pc.log(`VOL ${v.id} ${v.guardias} ${v.eventos} ${fmt(v.total)} ${fmt(v.partes)} ${corta(v.mes, v.dia)}`); for (const v of vehiculos(A)) pc.log(`VEH ${v.id} ${v.rev.join(',')} ${v.ultima ? corta(v.ultima.mes, v.ultima.dia) : '-'} ${v.inc.length}`);
   const g = await pc.guardar(K.carpeta, { ...generarWord(A, man, R, per), excel: generarExcel(A, man, per), anio: A.anio, man }); if (g.error) throw new Error(g.error); pc.log(`${Math.round(performance.now() - t0)} ms`); pc.fin(0); } catch (e) { pc.log('FALLO ' + e.stack); pc.fin(1); }
 // al abrir: en silencio, sin avisar de nada si no hay conexión o ya está al día
 else { const r = await pc.buscar(); if (r.nueva) { while (document.querySelector('dialog[open]:not(#da)')) await new Promise(x => setTimeout(x, 500)); if (!$('da').open) { notas = r.notas; ofrece(r); $('da').showModal(); } } }

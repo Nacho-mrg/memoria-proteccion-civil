@@ -58,7 +58,14 @@ Aquí sale lo que conviene comprobar: horas imposibles, posibles duplicados, fec
 
 Guardias, preventivos, horas y último servicio de cada persona. Si escribes un mínimo de horas al año, se señala a quien no llega. «Guardar Excel de voluntarios…» crea un archivo aparte, con las horas mes a mes.
 
-Solo cuenta lo que está en los partes de actividad, porque el histórico no dice quién fue a cada servicio. Las horas de un voluntario serán menos de las reales si faltan partes. Son datos personales y no aparecen en la memoria.
+El histórico dice cuántos fueron a cada servicio, pero no quiénes. Por eso las horas salen en dos columnas:
+
+- **En partes:** servicios en los que un parte de actividad, un asistencial o una revisión de vehículo dice que esa persona estuvo.
+- **Estimadas:** las asistencias del histórico sin nombre, repartidas entre los demás voluntarios según las veces que consta cada uno. Hace falta que al menos una de cada cinco asistencias tenga nombre.
+
+El total es aproximado. Cuantos más partes haya en la carpeta, más se acerca. Para un reconocimiento o un mínimo de horas, compruébalo antes con el registro de la agrupación.
+
+La guardia de mañana cuenta de 9:00 a 15:00 y la de tarde de 15:00 a 21:00. Un día completo son dos guardias. Son datos personales y no aparecen en la memoria.
 
 ![Pestaña de voluntarios](capturas/voluntarios.png)
 

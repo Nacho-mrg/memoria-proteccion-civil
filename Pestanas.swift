@@ -24,21 +24,21 @@ struct Avisos: View { @ObservedObject var M: Modelo; let A: Analisis; @State var
     func chip(_ t: Int, _ x: String, _ n: Int) -> some View { Button { filtro = t } label: { Text("\(x) \(n)").padding(.horizontal, 10*ESC).padding(.vertical, 4*ESC).foregroundColor(filtro == t ? .white : AZUL).background(RoundedRectangle(cornerRadius: 7).fill(filtro == t ? AZUL : .white)).overlay(RoundedRectangle(cornerRadius: 7).stroke(filtro == t ? AZUL : Color(0x9fb0cf))).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityAddTraits(filtro == t ? .isSelected : []) }
 }
 
-struct Personas: View { @ObservedObject var M: Modelo; @ObservedObject var C = Cerrojo.uno; let P: Analisis; @State private var orden = 4
+struct Personas: View { @ObservedObject var M: Modelo; @ObservedObject var C = Cerrojo.uno; let A: Analisis; @State private var orden = 4
     var body: some View {
-        let V = voluntarios(P), k: [(Voluntario) -> Double] = [{ _ in 0 }, { Double($0.guardias) }, { Double($0.eventos) }, { Double($0.servicios) }, { $0.total }, { Double($0.mes*100 + $0.dia) }]
-        let L = orden == 0 ? V.sorted { persona($0.id) < persona($1.id) } : V.sorted { (k[orden]($0), $1.id) > (k[orden]($1), $0.id) }, mx = max(1, V.map(\.total).max() ?? 1), con = P.servicios.filter { !$0.sinParte }.count, min = Double(C.opciones.minimo)
+        let V = voluntarios(A), est = estimable(A), ancho = (est ? 150 : 260)*ESC, k: [(Voluntario) -> Double] = [{ _ in 0 }, { Double($0.guardias) }, { Double($0.eventos) }, { Double($0.servicios) }, { $0.total }, { Double($0.mes*100 + $0.dia) }, { $0.partes }, { $0.estimadas }], cols: [(Int, String)] = [(0,"Indicativo"),(1,"Guardias"),(2,"Preventivos"),(3,"Servicios"),(4,"Horas")] + (est ? [(6,"En partes"),(7,"Estimadas")] : []) + [(5,"Último en partes")]
+        let L = orden == 0 ? V.sorted { persona($0.id) < persona($1.id) } : V.sorted { (k[orden]($0), $1.id) > (k[orden]($1), $0.id) }, mx = max(1, V.map(\.total).max() ?? 1), min = Double(C.opciones.minimo)
         VStack(alignment: .leading, spacing: 10) {
             if V.isEmpty { Text("No hay partes de actividad con voluntarios. El histórico no dice quién fue a cada servicio, así que hace falta la carpeta del año.") } else {
-                Text("Sale de los \(con) partes de actividad de la carpeta. El histórico no dice quién fue, así que lo que no tenga parte no aparece. Son datos personales: no van en la memoria, solo en su propio Excel.").fixedSize(horizontal: false, vertical: true)
+                Text(textoVoluntarios(A) + " Son datos personales: no van en la memoria, solo en su propio Excel.").fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) { Text("Señalar a quien no llegue a"); Casilla(calc: 0, v: Binding(get: { C.opciones.minimo > 0 ? C.opciones.minimo : nil }, set: { C.opciones.minimo = $0 ?? 0 })); Text("horas al año")
                     if min > 0 { Text("(\(V.filter { $0.total < min }.count) de \(V.count))").foregroundColor(GRIS) }; Spacer(); Button("Guardar Excel de voluntarios…") { M.guardarVoluntarios() }.buttonStyle(Boton()) }
-                Grid(alignment: .trailing, horizontalSpacing: 26*ESC, verticalSpacing: 0) {
-                    GridRow { ForEach(Array(["Indicativo","Guardias","Preventivos","Servicios","Horas","Último servicio"].enumerated()), id: \.offset) { i, t in Button { orden = i } label: { Text(t).underline(orden == i, color: NARANJA).foregroundColor(orden == i ? AZUL : GRIS) }.buttonStyle(.plain).gridColumnAlignment(i == 0 ? .leading : .trailing).help("Ordenar") }; Text("") }.font(.system(size: 12*ESC, weight: .semibold)).padding(.bottom, 5)
+                Grid(alignment: .trailing, horizontalSpacing: 22*ESC, verticalSpacing: 0) {
+                    GridRow { ForEach(cols, id: \.0) { i, t in Button { orden = i } label: { Text(t).underline(orden == i, color: NARANJA).foregroundColor(orden == i ? AZUL : GRIS) }.buttonStyle(.plain).gridColumnAlignment(i == 0 ? .leading : .trailing).help("Ordenar") }; Text("") }.font(.system(size: 12*ESC, weight: .semibold)).padding(.bottom, 5)
                     ForEach(L) { v in let poco = min > 0 && v.total < min
                         LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal)
-                        GridRow { Text(v.id).fontWeight(.semibold); Text("\(v.guardias)"); Text("\(v.eventos)"); Text("\(v.servicios)"); Text(fmt(v.total)).fontWeight(.semibold).foregroundColor(poco ? Color(0xa34a00) : TINTA); Text(corta(v.mes, v.dia))
-                            HStack(spacing: 8) { UnevenBar(lado: true).fill(poco ? NARANJA : AZUL).frame(width: max(2, 260*ESC*v.total/mx), height: 12*ESC); if poco { Text("faltan \(fmt(min - v.total)) h").font(.system(size: 12*ESC)).foregroundColor(GRIS) } }.frame(width: 360*ESC, alignment: .leading) }.padding(.vertical, 5*ESC).monospacedDigit() }
+                        GridRow { Text(v.id).fontWeight(.semibold); Text("\(v.guardias)"); Text("\(v.eventos)"); Text("\(v.servicios)"); Text(fmt(v.total)).fontWeight(.semibold).foregroundColor(poco ? Color(0xa34a00) : TINTA); if est { Text(fmt(v.partes)); Text(fmt(v.estimadas)).foregroundColor(GRIS) }; Text(corta(v.mes, v.dia))
+                            HStack(spacing: 8) { HStack(spacing: 0) { if est { Rectangle().fill(poco ? NARANJA : AZUL).frame(width: max(2, ancho*v.partes/mx), height: 12*ESC) } else { UnevenBar(lado: true).fill(poco ? NARANJA : AZUL).frame(width: max(2, ancho*v.partes/mx), height: 12*ESC) }; if est { UnevenBar(lado: true).fill((poco ? NARANJA : AZUL).opacity(0.35)).frame(width: ancho*v.estimadas/mx, height: 12*ESC) } }; if poco { Text("faltan \(fmt(min - v.total)) h").font(.system(size: 12*ESC)).foregroundColor(GRIS) } }.frame(width: ancho + 100*ESC, alignment: .leading) }.padding(.vertical, 5*ESC).monospacedDigit() }
                 }.fixedSize()
             } } }
 }

@@ -1,5 +1,5 @@
 // Histórico de servicios de la aplicación de la agrupación (Excel). Mismo contenido que Historico.swift (versión de Mac): cambiar los dos a la vez.
-import { llano, limpio, fmt, gente, totalHoras, NOMBRE, SANIT } from './lector.js';
+import { llano, limpio, fmt, gente, persona, totalHoras, NOMBRE, SANIT } from './lector.js';
 const sum = a => a.reduce((x, y) => x + y, 0), cod = f => f.a * 10000 + f.mes * 100 + f.dia, dias = (a, m, d) => Math.round(Date.UTC(a, m - 1, d) / 864e5);
 const cmp = (...k) => (a, b) => { for (const f of k) { const x = f(a), y = f(b); if (x < y) return -1; if (x > y) return 1; } return 0; }, orden = cmp(cod, f => f.ini, f => f.id);
 export const aniosDe = h => [...new Set(h.filas.map(f => f.a))].sort((a, b) => b - a);
@@ -36,7 +36,7 @@ const TURNO = { M: [9, 15], T: [15, 21], D: [9, 21], N: [21, 33], E: [0, 24] };
 // excluir: deja fuera los servicios del histórico en los que no consta ningún asistente ni hay papeles en la carpeta
 export function combinar(P, h, excluir = false) {
   const F = h ? h.filas.filter(f => f.a === P.anio) : []; if (!F.length) return P;
-  const L = F.map(f => ({ mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, notas: '', turnos: [], ids: [], ini: f.ini, fin: f.ini + f.dur, origen: [`Histórico nº ${f.id}`], sinParte: false, nHist: f.n, hHist: f.n * f.dur }));
+  const L = F.map(f => ({ mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, notas: '', turnos: [], ids: [], ini: f.ini, fin: f.ini + f.dur, origen: [`Histórico nº ${f.id}`], sinParte: false, nHist: f.n, hHist: f.n * f.dur, van: [], dura: f.dur }));
   const conActa = new Set(), otros = [], nuevos = [], callar = new Set(), av = (origen, texto) => nuevos.push({ origen, texto });
   F.forEach((f, i) => { if (f.aviso) av(L[i].origen[0], `${f.dia}/${f.mes}, «${f.titulo}». ${f.aviso}`); });
   F.forEach((f, i) => { if (F.slice(0, i).some(x => cod(x) === cod(f) && x.ini === f.ini && x.dur === f.dur && llano(x.titulo) === llano(f.titulo))) av(L[i].origen[0], `${f.dia}/${f.mes}, «${f.titulo}». Está dos veces en el histórico con las mismas horas y se cuentan las dos. Si es un error, bórralo en la aplicación.`); });
@@ -53,6 +53,10 @@ export function combinar(P, h, excluir = false) {
     const misma = i => F[i].clase === s.clase || (s.clase === 'D' && 'MT'.includes(F[i].clase)) ? 1 : 0;
     const j = [...c].sort((p, q) => misma(q[0]) - misma(p[0]) || q[1] - p[1] || p[0] - q[0])[0][0], hs = sum(c.map(x => totalHoras(L[x[0]]))), sh = totalHoras(s), l = L[j];
     for (const i of s.ids.filter(i => !l.ids.includes(i))) l.ids.push(i); l.origen.push(...s.origen);
+    // quién estuvo en cada servicio del histórico, para las horas de cada voluntario. Un parte de día completo cubre la guardia de mañana y la de tarde
+    const apunta = (i, id) => { if (!L[i].van.some(x => persona(x) === persona(id))) L[i].van.push(id); };
+    if (s.sinParte) { if (c.length === 1 || (c[0][1] > 0 && s.clase !== 'E')) s.ids.forEach(id => apunta(j, id)); }        // revisión o asistencial: si ese día hay varios servicios y no se sabe la hora, no se reparte
+    else for (const id of s.ids) { const t = s.turnos.filter(t => persona(t.id) === persona(id)), va = c.filter(([i]) => !t.length || t.some(t => [0, 24].some(m => Math.min(t.fin + m, F[i].ini + F[i].dur) - Math.max(t.ini + m, F[i].ini) >= Math.min(1, F[i].dur / 2)))); (va.length ? va.map(x => x[0]) : [j]).forEach(i => apunta(i, id)); }
     if (!hoy.some(i => F[i].clase === 'E')) l.notas += (l.notas ? '\n' : '') + s.notas;
     if (hs === 0 && sh > 0) { l.nHist = gente(s); l.hHist = sh; av(l.origen[0], `El histórico no tiene asistentes el ${s.dia}/${s.mes}: se usan los del parte.`); }
     else if (sh > hs * 1.5 && sh - hs > 6) av(s.origen[0], `El parte del ${s.dia}/${s.mes} suma ${fmt(sh)} horas y el histórico ${fmt(hs)}: se usa el histórico. Compruébalo.`);

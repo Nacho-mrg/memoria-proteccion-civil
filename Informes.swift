@@ -39,21 +39,43 @@ func mesesDeAvisos(_ A: Analisis) -> [Int?] {
     return A.avisos.map { a in M[a.origen] ?? a.texto.grupos(#"(?:^|del )\d{1,2}/(\d{1,2})(?!\d)"#).first.flatMap { Int($0[1]) } } }
 
 // MARK: voluntarios
-struct Voluntario: Identifiable { var id: String, guardias = 0, eventos = 0, horas = [Double](repeating: 0, count: 12), mes = 0, dia = 0
-    var total: Double { horas.reduce(0, +) }; var servicios: Int { guardias + eventos } }
-/// Solo sale de los partes de actividad: el histórico no dice quién fue. P es lo leído de los partes, sin el histórico.
-func voluntarios(_ P: Analisis) -> [Voluntario] {
-    var V: [String: Voluntario] = [:], formas: [String: [String: Int]] = [:]
-    for s in P.servicios where !s.sinParte {
-        for i in s.ids { formas[persona(i), default: [:]][i, default: 0] += 1 }
-        for q in Set(s.ids.map(persona)) { var v = V[q] ?? Voluntario(id: q); if s.clase == "E" { v.eventos += 1 } else { v.guardias += 1 }
-            v.horas[s.mes-1] += s.turnos.filter { persona($0.id) == q }.reduce(0) { $0 + $1.fin - $1.ini }
-            if (s.mes, s.dia ?? 0) > (v.mes, v.dia) { v.mes = s.mes; v.dia = s.dia ?? 0 }; V[q] = v } }
-    return V.map { q, v in var v = v; v.id = formas[q]!.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key; return v }.sorted { ($0.total, $1.id) > ($1.total, $0.id) } }
-func excelVoluntarios(_ V: [Voluntario], _ minimo: Int) -> Data {
-    let r = { (x: Double) in Celda.n((x*100).rounded()/100) }
-    return libro([("Voluntarios", [14,12,14,12,12,16] + (minimo > 0 ? [16] : []), ["Indicativo","Guardias","Preventivos","Servicios","Horas","Último servicio"] + (minimo > 0 ? ["Menos de \(minimo) h"] : []), V.map { [.s($0.id), .n(Double($0.guardias)), .n(Double($0.eventos)), .n(Double($0.servicios)), r($0.total), .s(corta($0.mes, $0.dia))] + (minimo > 0 ? [.s($0.total < Double(minimo) ? "Sí" : "")] : []) }),
-        ("Horas por mes", [14] + Array(repeating: 11, count: 13), ["Indicativo"] + MES.dropFirst() + ["Total"], V.map { [.s($0.id)] + $0.horas.map(r) + [r($0.total)] })]) }
+/// guardias y eventos llevan la estimación ya redondeada; horas, por mes; partes y estimadas suman total
+struct Voluntario: Identifiable { var id: String, guardias = 0, eventos = 0, horas = [Double](repeating: 0, count: 12), mes = 0, dia = 0, total = 0.0, partes = 0.0; var estimadas: Double { total - partes }; var servicios: Int { guardias + eventos } }
+/// La guardia de mañana va de 9:00 a 15:00 y la de tarde de 15:00 a 21:00: 6 horas cada una, y un día completo son dos guardias.
+let HORARIO: [String: (Double, Double)] = ["M": (9, 15), "T": (15, 21)]
+/// Con histórico: cada servicio suyo en el que un papel de la carpeta dice que esa persona estuvo, con la duración del servicio. Sin histórico: lo que pone el parte.
+func asistencias(_ s: Servicio) -> [(id: String, clase: String, h: Double)] {
+    let horas = { (c: String) in HORARIO[c].map { $0.1 - $0.0 } }; if let v = s.van { return v.map { ($0, s.clase, horas(s.clase) ?? s.dura ?? 0) } }
+    if s.sinParte { return [] }; var vistos = Set<String>(), r: [(id: String, clase: String, h: Double)] = []
+    for id in s.ids where vistos.insert(persona(id)).inserted { let t = s.turnos.filter { persona($0.id) == persona(id) }
+        if s.clase == "E" || s.clase == "N" { r.append((id, s.clase, t.reduce(0) { $0 + $1.fin - $1.ini })); continue }; if s.clase != "D" { r.append((id, s.clase, horas(s.clase) ?? 0)); continue }
+        let c = ["M", "T"].filter { c in t.isEmpty || t.contains { min($0.fin, HORARIO[c]!.1) - max($0.ini, HORARIO[c]!.0) >= 1 } }; for x in c.isEmpty ? ["M"] : c { r.append((id, x, horas(x)!)) } }
+    return r }
+/// Lo que consta en el histórico y lo que tiene nombre
+func conNombre(_ A: Analisis) -> (con: Int, total: Int)? { A.cruce == nil ? nil : A.servicios.reduce((0, 0)) { let n = asistencias($1).count; return ($0.0 + n, $0.1 + ($1.van == nil ? n : max(n, $1.nHist ?? 0))) } }
+/// Con menos de 1 de cada 5 asistencias con nombre no se puede estimar el resto
+func estimable(_ A: Analisis) -> Bool { conNombre(A).map { $0.con > 0 && $0.con*5 >= $0.total } ?? false }
+func voluntarios(_ A: Analisis) -> [Voluntario] {
+    struct Cuenta { var g = 0.0, e = 0.0, partes = 0.0, w = 0.0, horas = [Double](repeating: 0, count: 12), mes = 0, dia = 0 }
+    var V: [String: Cuenta] = [:], Q: [String] = [], formas: [String: [String: Int]] = [:]; let est = estimable(A)
+    for s in A.servicios { for x in asistencias(s) { let q = persona(x.id); formas[q, default: [:]][x.id, default: 0] += 1; if V[q] == nil { Q.append(q) }; var v = V[q] ?? Cuenta()
+        if x.clase == "E" { v.e += 1 } else { v.g += 1 }; v.horas[s.mes-1] += x.h; v.partes += x.h; if (s.mes, s.dia ?? 0) > (v.mes, v.dia) { v.mes = s.mes; v.dia = s.dia ?? 0 }; V[q] = v } }
+    // estimación: los asistentes sin nombre de cada servicio se reparten entre los demás voluntarios según las veces que constan, sin pasar de una por persona
+    if est { for q in Q { V[q]!.w = V[q]!.g + V[q]!.e }
+        for s in A.servicios { guard let van = s.van else { continue }; let ya = Set(van.map(persona)); var C = Q.filter { !ya.contains($0) }, f = Double(min((s.nHist ?? 0) - ya.count, C.count)); let h = HORARIO[s.clase].map { $0.1 - $0.0 } ?? s.dura ?? 0
+            func da(_ q: String, _ p: Double) { if s.clase == "E" { V[q]!.e += p } else { V[q]!.g += p }; V[q]!.horas[s.mes-1] += p*h }
+            while f > 1e-9 && !C.isEmpty { let k = f / C.reduce(0) { $0 + V[$1]!.w }, L = C.filter { k*V[$0]!.w >= 1 }; if L.isEmpty { C.forEach { da($0, k*V[$0]!.w) }; break }; L.forEach { da($0, 1) }; f -= Double(L.count); C.removeAll { L.contains($0) } } } }
+    return Q.map { q in let v = V[q]!, t = v.horas.reduce(0, +), total = est ? t.rounded() : t, n = Int((v.g + v.e).rounded()), g = min(n, Int(v.g.rounded()))
+        return Voluntario(id: formas[q]!.max { ($0.value, $1.key) < ($1.value, $0.key) }!.key, guardias: g, eventos: n - g, horas: v.horas, mes: v.mes, dia: v.dia, total: total, partes: est ? min(total, v.partes.rounded()) : t) }.sorted { ($0.total, $1.id) > ($1.total, $0.id) } }
+func textoVoluntarios(_ A: Analisis) -> String {
+    let fin = " Cada guardia de mañana (9:00 a 15:00) o de tarde (15:00 a 21:00) cuenta 6 horas."
+    guard let c = conNombre(A) else { return "Sale de los \(A.servicios.filter { !$0.sinParte }.count) partes de actividad de la carpeta. Con el histórico se pueden estimar también las horas de los servicios sin parte." + fin }
+    return "De las \(miles(c.total)) asistencias del año, \(miles(c.con)) tienen nombre en los partes de la carpeta. " + (estimable(A) ? "El histórico no dice quién fue a las demás: se reparten entre los voluntarios según lo que va cada uno, y salen como «estimadas». El total es aproximado." : "Son muy pocas para estimar las demás: mete más partes.") + fin }
+func excelVoluntarios(_ A: Analisis, _ minimo: Int) -> Data {
+    let V = voluntarios(A), e = estimable(A), r = { (x: Double) in Celda.n((x*10).rounded()/10) }
+    let anchos: [Int] = [14,12,14,12,12] + (e ? [16,18] : []) + [16] + (minimo > 0 ? [16] : []), cab: [String] = ["Indicativo","Guardias","Preventivos","Servicios","Horas"] + (e ? ["Horas en partes","Horas estimadas"] : []) + ["Último en partes"] + (minimo > 0 ? ["Menos de \(minimo) h"] : [])
+    let filas: [[Celda]] = V.map { v in var f: [Celda] = [.s(v.id), .n(Double(v.guardias)), .n(Double(v.eventos)), .n(Double(v.servicios)), r(v.total)]; if e { f += [r(v.partes), r(v.estimadas)] }; f.append(.s(corta(v.mes, v.dia))); if minimo > 0 { f.append(.s(v.total < Double(minimo) ? "Sí" : "")) }; return f }
+    return libro([("Voluntarios", anchos, cab, filas), ("Horas por mes", [14] + Array(repeating: 11, count: 13), ["Indicativo"] + MES.dropFirst() + ["Total"], V.map { [.s($0.id)] + $0.horas.map(r) + [r($0.total)] }), ("Cómo se calcula", [150], ["Cómo se calcula"], [[.s(textoVoluntarios(A))]])]) }
 func corta(_ m: Int, _ d: Int?) -> String { "\(d.flatMap { $0 > 0 ? String(format: "%02d", $0) : nil } ?? "?")/\(String(format: "%02d", m))" }
 
 // MARK: vehículos

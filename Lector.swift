@@ -122,6 +122,7 @@ struct Servicio: Codable {
     var mes: Int; var dia: Int?; var clase: String, titulo: String, notas = "", turnos: [Turno] = [], ids: [String] = []
     var ini: Double?; var fin: Double?; var origen: [String], sinParte = false
     var nHist: Int? = nil, hHist: Double? = nil      // asistentes y horas del histórico, si está
+    var van: [String]? = nil, dura: Double? = nil      // servicio del histórico: quién consta que fue y cuánto duró
     var horas: Double { hHist ?? turnos.reduce(0) { $0 + $1.fin - $1.ini } }
     var gente: Int { nHist ?? Set(ids.map(persona)).count }
 }

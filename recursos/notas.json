@@ -1,5 +1,14 @@
 [
  {
+  "version": "1.2.6.1",
+  "fecha": "2026-12-29",
+  "cambios": [
+   "Las horas de cada voluntario se apoyan ahora en el histórico. Las asistencias sin nombre en los partes se reparten según lo que va cada uno y salen aparte, como «estimadas».",
+   "También cuentan las revisiones y los partes asistenciales para saber quién estuvo en cada servicio.",
+   "La guardia de mañana cuenta de 9:00 a 15:00 y la de tarde de 15:00 a 21:00. Un día completo son dos guardias."
+  ]
+ },
+ {
   "version": "1.2.6.0",
   "fecha": "2026-12-29",
   "cambios": [

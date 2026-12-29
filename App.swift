@@ -81,9 +81,9 @@ final class Modelo: ObservableObject {
     }
     /// Pregunta dónde y no pisa nada. Devuelve la carpeta elegida
     private func elige(_ t: String) -> URL? { let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true; p.message = t; p.prompt = "Guardar aquí"; return p.runModal() == .OK ? p.url : nil }
-    @MainActor func guardarVoluntarios() { guard let P = leida else { return }; let d = excelVoluntarios(voluntarios(P), Cerrojo.uno.opciones.minimo)
+    @MainActor func guardarVoluntarios() { guard let A = A else { return }; let d = excelVoluntarios(A, Cerrojo.uno.opciones.minimo)
         guard let c = elige("Elige dónde guardar el Excel de voluntarios. Lleva datos personales.") else { return }
-        do { let u = libres(c, [("Voluntarios \(P.anio)", "xlsx")])[0]; try d.write(to: u); error = ""; NSWorkspace.shared.activateFileViewerSelecting([u]) } catch { self.error = "No se ha podido guardar: \(error.localizedDescription)" } }
+        do { let u = libres(c, [("Voluntarios \(A.anio)", "xlsx")])[0]; try d.write(to: u); error = ""; NSWorkspace.shared.activateFileViewerSelecting([u]) } catch { self.error = "No se ha podido guardar: \(error.localizedDescription)" } }
     func generar(_ per: Periodo = .anual) {
         guard let A else { return }
         let w = generarWord(A, man, A.anio, portada: portada(), per), x = generarExcel(A, man, per, revisados: revisados), n = per.esAnual ? "\(A.anio)" : "\(per.nombre) \(A.anio)"
@@ -244,7 +244,7 @@ struct Vista: View {
             }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 12*ESC).padding(.leading, 20).padding(.trailing, 8).overlay(PANEL).padding(.top, 14).padding(.bottom, 8)
             HStack(spacing: 22) { pesta(0, "El año"); pesta(1, "Guardias sin parte" + (falta.isEmpty ? "" : " (\(falta.count))")); pesta(2, "Avisos" + (pend == 0 ? "" : " (\(pend))")); pesta(3, "Voluntarios"); pesta(4, "Vehículos"); pesta(5, "Corregir datos") }
             LINEA.frame(height: 1)
-            ScrollView { Group { switch pestana { case 0: anio(A, F); case 1: faltan(A); case 2: Avisos(M: M, A: A); case 3: Personas(M: M, P: M.leida ?? A); case 4: Parque(M: M, A: A); default: datos(A, F) } }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading) }
+            ScrollView { Group { switch pestana { case 0: anio(A, F); case 1: faltan(A); case 2: Avisos(M: M, A: A); case 3: Personas(M: M, A: A); case 4: Parque(M: M, A: A); default: datos(A, F) } }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading) }
             if M.cambiado { LINEA.frame(height: 1); HStack { Text("Hay cambios sin pasar a la memoria").fontWeight(.semibold).foregroundColor(Color(0xa34a00)); Spacer(); Button("Volver a guardar") { M.generar() }.buttonStyle(Boton(lleno: true)) }.padding(.vertical, 10) }
         }.frame(maxWidth: 1480*ESC).padding(.horizontal, 24).padding(.top, 16).frame(maxWidth: .infinity).id(M.carpeta)
     }
@@ -338,8 +338,8 @@ struct Principal: App {
             for m in 1...12 { let c = calcular(r, m), f = final(r, m, man); print(m, "calc n\(c.n) \(ORDEN.map { "\($0)\(c.t[$0] ?? 0)" }.joined(separator: " ")) h\(c.horas) v\(c.vol) s\(c.san) g\(c.gen) i\(c.inc) | final n\(f.n) h\(f.horas) s\(f.san) g\(f.gen) i\(f.inc)") }
             print("sin acta \(sinActa(r).count)"); for s in sinActa(r) { print("SA", lineaSinActa(s)) }
             print("tipos", TIPOS.indices.map { i in "\(r.avisos.filter { tipo($0) == i }.count)" }.joined(separator: " "), "sin mes", mesesDeAvisos(r).filter { $0 == nil }.count, "vacíos", r.cruce?.vacios.map(String.init).joined(separator: " ") ?? "-")
-            for v in voluntarios(P) { print("VOL", v.id, v.guardias, v.eventos, fmt(v.total), corta(v.mes, v.dia)) }; for v in vehiculos(r) { print("VEH", v.id, v.rev.map(String.init).joined(separator: ","), v.ultima.map { corta($0.mes, $0.dia) } ?? "-", v.inc.count) }
-            let w = generarWord(r, man, r.anio, portada: portadaDe(URL(fileURLWithPath: a[2])), per); try! w.word.write(to: o.appendingPathComponent("prueba.docx")); try! w.pdf.write(to: o.appendingPathComponent("prueba.pdf")); try! excelVoluntarios(voluntarios(P), 40).write(to: o.appendingPathComponent("voluntarios.xlsx"))
+            if let c = conNombre(r) { print("NOMBRE", c.con, c.total) }; for v in voluntarios(r) { print("VOL", v.id, v.guardias, v.eventos, fmt(v.total), fmt(v.partes), corta(v.mes, v.dia)) }; for v in vehiculos(r) { print("VEH", v.id, v.rev.map(String.init).joined(separator: ","), v.ultima.map { corta($0.mes, $0.dia) } ?? "-", v.inc.count) }
+            let w = generarWord(r, man, r.anio, portada: portadaDe(URL(fileURLWithPath: a[2])), per); try! w.word.write(to: o.appendingPathComponent("prueba.docx")); try! w.pdf.write(to: o.appendingPathComponent("prueba.pdf")); try! excelVoluntarios(r, 40).write(to: o.appendingPathComponent("voluntarios.xlsx"))
             try! generarExcel(r, man, per).write(to: o.appendingPathComponent("prueba.xlsx"))
         } else if a.count >= 4, a[1] == "--foto" {       // capturas de la ventana para revisar el diseño
             Task { @MainActor in fotos(URL(fileURLWithPath: a[2]), a[3]) }; NSApplication.shared.setActivationPolicy(.prohibited); NSApplication.shared.run()

@@ -96,7 +96,7 @@ extension Historico {
 /// excluir: deja fuera los servicios del histórico en los que no consta ningún asistente ni hay papeles en la carpeta
 func combinar(_ P: Analisis, _ h: Historico?, excluir: Bool = false) -> Analisis {
     guard let h, case let F = h.filas.filter({ $0.a == P.anio }), !F.isEmpty else { return P }
-    var A = P, L = F.map { f in Servicio(mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, ini: f.ini, fin: f.ini + f.dur, origen: ["Histórico nº \(f.id)"], nHist: f.n, hHist: Double(f.n)*f.dur) }
+    var A = P, L = F.map { f in Servicio(mes: f.mes, dia: f.dia, clase: f.clase, titulo: f.titulo, ini: f.ini, fin: f.ini + f.dur, origen: ["Histórico nº \(f.id)"], nHist: f.n, hHist: Double(f.n)*f.dur, van: [], dura: f.dur) }
     var conActa = Set<Int>(), otros: [Servicio] = [], nuevos: [Aviso] = [], callar = Set<String>(), porDia: [Int: [Int]] = [:]
     for (i, f) in F.enumerated() { porDia[f.fecha, default: []].append(i); if let x = f.aviso { nuevos.append(Aviso(origen: L[i].origen[0], texto: "\(f.dia)/\(f.mes), «\(f.titulo)». \(x)")) } }
     for i in F.indices.dropFirst() where F[..<i].contains(where: { $0.fecha == F[i].fecha && $0.ini == F[i].ini && $0.dur == F[i].dur && $0.titulo.llano == F[i].titulo.llano }) {
@@ -117,6 +117,14 @@ func combinar(_ P: Analisis, _ h: Historico?, excluir: Bool = false) -> Analisis
         let j = c.max { (misma($0.0) ? 1 : 0, $0.1, -$0.0) < (misma($1.0) ? 1 : 0, $1.1, -$1.0) }!.0
         let hs = c.reduce(0) { $0 + L[$1.0].horas }
         L[j].ids += s.ids.filter { !L[j].ids.contains($0) }; L[j].origen += s.origen
+        // quién estuvo en cada servicio del histórico, para las horas de cada voluntario. Un parte de día completo cubre la guardia de mañana y la de tarde
+        func apunta(_ i: Int, _ id: String) { if !L[i].van!.contains(where: { persona($0) == persona(id) }) { L[i].van!.append(id) } }
+        if s.sinParte { if c.count == 1 || (c[0].1 > 0 && s.clase != "E") { s.ids.forEach { apunta(j, $0) } } }        // revisión o asistencial: si ese día hay varios servicios y no se sabe la hora, no se reparte
+        else { for id in s.ids { let t = s.turnos.filter { persona($0.id) == persona(id) }
+            func coincide(_ i: Int) -> Bool { let ini = F[i].ini, fin = F[i].ini + F[i].dur, pide = min(1.0, F[i].dur/2)
+                for x in t { for m in [0.0, 24.0] { let o: Double = min(x.fin + m, fin) - max(x.ini + m, ini); if o >= pide { return true } } }; return t.isEmpty }
+            let va = c.map(\.0).filter(coincide)
+            (va.isEmpty ? [j] : va).forEach { apunta($0, id) } } }
         if !hoy.contains(where: { F[$0].clase == "E" }) { L[j].notas += (L[j].notas.isEmpty ? "" : "\n") + s.notas.replacingOccurrences(of: "\u{1}", with: "") }
         if hs == 0 && s.horas > 0 { L[j].nHist = s.gente; L[j].hHist = s.horas; nuevos.append(Aviso(origen: L[j].origen[0], texto: "El histórico no tiene asistentes el \(d)/\(s.mes): se usan los del parte.")) }
         else if s.horas > hs*1.5 && s.horas - hs > 6 { nuevos.append(Aviso(origen: s.origen[0], texto: "El parte del \(d)/\(s.mes) suma \(fmt(s.horas)) horas y el histórico \(fmt(hs)): se usa el histórico. Compruébalo.")) }
