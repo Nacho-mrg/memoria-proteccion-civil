@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.5.0",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "En Formación se pueden añadir asignaturas nuevas, además de Sanitaria y Emergencias, con «Asignaturas y años…».",
+   "Los años de Formación empiezan en 2027 y los siguientes se añaden desde la aplicación. Los años anteriores solo salen si ya tienen temas."
+  ]
+ },
+ {
   "version": "2.4.0",
   "fecha": "2026-12-30",
   "cambios": [

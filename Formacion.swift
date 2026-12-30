@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 @MainActor final class Centro: ObservableObject {
     static let uno = Centro()
     enum Donde { case inicio, formacion, inventario, pedidos, admin }
-    enum Modo { case mes, editar, hacer, hecho, notas, detalle }
+    enum Modo { case mes, editar, hacer, hecho, notas, detalle, plan }
     struct Duda: Identifiable { let id = UUID(); var t: String, p: String, b: String, rojo = true, f: () -> Void }
     @Published var acc: Acceso?      // nil: todavía sin comprobar
     @Published var donde = Donde.inicio
@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
     @Published var aviso = ""; @Published var mal = false; @Published var espera = false; @Published var subiendo = ""; @Published var duda: Duda?; @Published var clave: String?
     /// Lo compartido en la nube, y el año que se está cambiando
     @Published var comunes: [Comun] = []; @Published var mias: [Ficha] = []; @Published var viendo: Comun?; @Published var partes: [ParteComun] = []; @Published var carpeta = ""; @Published var creada: Creada?; @Published var nuevo = Persona.NUEVA
-    @Published var emer = false      // formación de emergencias o sanitaria
+    @Published var asig = ""; @Published var plan = Plan()      // la asignatura que se ve, y todas con sus años
     @Published var inv = Existencias()
     @Published var ped = Pedidos()
     /// Lo elegido en la lista de cada pantalla
@@ -29,7 +29,7 @@ import UniformTypeIdentifiers
         func falla(_ t: String) { if !mal.contains(t) { mal.append(t) } }
         if a.inventario == true { for k in Clase.allCases { do { let r = try await nube.inventario(k); if let e = r.error { falla(e) }; let l = (a.admin ? [r.local, r.nube] : [r.nube, r.local]).compactMap { $0.flatMap { try? leerInventario($0.b, $0.cambios) } }.first?.lista ?? []
             for (f, x, y, c, e) in [(Existencias.Filtro.cad, "material caducado", "materiales caducados", Estado.Clase.mal, "Caducado"), (.pronto, "material caduca pronto", "materiales caducan pronto", .ojo, "En 3 meses"), (.urge, "material por reponer", "materiales por reponer", .ojo, "Urge")] { let m = l.filter { Existencias.pasa($0, f) }; if !m.isEmpty { L.append(Aviso1(t: plural(m.count, x, y) + k.en, p: nombres(m.map(\.nombre)), e: e, c: c, filtro: f, clase: k)) } } } catch { falla(error.localizedDescription) } } }
-        if a.formacion { do { let T = try await nube.temas(); for em in [false, true] { let q = "test\(em ? " de emergencias" : "") sin hacer", l = T.filter { $0.preguntas > 0 && !$0.hecho && !$0.oculto && $0.emergencias == em }.sorted { $0.mes > $1.mes }; if let x = l.first { L.append(Aviso1(t: plural(l.count, q, q), p: nombres(l.map(\.titulo)), e: "Pendiente", c: .ojo, tema: x)) } } } catch { falla(error.localizedDescription) } }
+        if a.formacion { do { async let t1 = nube.temas(), t2 = nube.plan(); let (T, pl) = try await (t1, t2); for s in pl.asignaturas { let q = "test\(s.id.isEmpty ? "" : " " + s.de) sin hacer", l = T.filter { $0.preguntas > 0 && !$0.hecho && !$0.oculto && $0.tipo == s.id }.sorted { $0.mes > $1.mes }; if let x = l.first { L.append(Aviso1(t: plural(l.count, q, q), p: nombres(l.map(\.titulo)), e: "Pendiente", c: .ojo, tema: x)) } } } catch { falla(error.localizedDescription) } }
         guard n == vuelta, u == de, Cerrojo.uno.paso == .abierta else { return }; pendiente = L; sinMirar = mal.isEmpty ? nil : "No se ha podido comprobar todo. \(mal.joined(separator: " "))" }
     func va(_ x: Aviso1) { if let t = x.tema { abreFormacion(t) } else { abreInventario(x.filtro ?? .todo, x.clase) } }
     var alCambiar: () async -> Void = {}
@@ -58,30 +58,36 @@ import UniformTypeIdentifiers
     /// Vuelve a mirar los permisos y lo que se esté viendo, sin cerrar la aplicación
     func recarga() async { guard !recargando, !Cerrojo.uno.ocupada else { return }; recargando = true; defer { recargando = false }; await Cerrojo.uno.revisar(); guard Cerrojo.uno.paso == .abierta else { return }
         if donde == .admin { limpiando = false; sobran = []; await hazlo("Cargando…") { var r: [String] = [], mal: String?; if self.acc?.admin == true { self.dice("Comprobando qué cuentas siguen en Firebase…"); do { r = try await self.nube.limpiaGente() } catch { mal = error.localizedDescription } }
-            self.creada = nil; try await self.cargaAdmin(); if let mal { throw Fallo("No se ha podido comprobar si has borrado alguna cuenta en Firebase. \(mal)") }; return r.isEmpty ? "" : "\(r.count == 1 ? "Ya no tiene cuenta y se ha quitado" : "Ya no tienen cuenta y se han quitado"): \(r.joined(separator: ", "))." } } else if donde == .inventario { await hazlo("Cargando…") { try await self.cargaInventario(); return "" } } else if donde == .pedidos { await hazlo("Cargando…") { try await self.cargaPedidos(); return "" } } else if donde == .formacion && modo == .mes { await hazlo("Cargando…") { try await self.carga(); return "" } } }
+            self.creada = nil; try await self.cargaAdmin(); if let mal { throw Fallo("No se ha podido comprobar si has borrado alguna cuenta en Firebase. \(mal)") }; return r.isEmpty ? "" : "\(r.count == 1 ? "Ya no tiene cuenta y se ha quitado" : "Ya no tienen cuenta y se han quitado"): \(r.joined(separator: ", "))." } } else if donde == .inventario { await hazlo("Cargando…") { try await self.cargaInventario(); return "" } } else if donde == .pedidos { await hazlo("Cargando…") { try await self.cargaPedidos(); return "" } } else if donde == .formacion && (modo == .mes || modo == .plan) { await hazlo("Cargando…") { try await self.carga(); return "" } } }
     func copia() { guard acc?.partes == true else { return }; let n = nube
         Task { do { while try await n.sincroniza({ k, t in Task { @MainActor in Centro.uno.subiendo = k < t ? "Subiendo la copia cifrada: \(k) de \(t)" : "" } }) { try await Task.sleep(nanoseconds: 3_000_000_000) }; subiendo = "" } catch { subiendo = "La copia cifrada no se ha completado. \(error.localizedDescription)" } } }
-    func limpia() { turno += 1; apuntes = [:]; plegados = []; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; comunes = []; mias = []; viendo = nil; partes = []; carpeta = ""; creada = nil; nuevo = .NUEVA; inv = Existencias(); ped = Pedidos(); hoja = nil; elegido = ""; emer = false; dice("") }
+    func limpia() { turno += 1; apuntes = [:]; plegados = []; temas = []; tema = nil; modo = .mes; anio = 0; mes = ""; borrador = []; original = []; marcadas = []; examen = Examen(); notas = []; gente = []; estado = nil; copias = []; clave = nil; duda = nil; mirando = nil; limpiando = false; sobran = []; comunes = []; mias = []; viendo = nil; partes = []; carpeta = ""; creada = nil; nuevo = .NUEVA; inv = Existencias(); ped = Pedidos(); hoja = nil; elegido = ""; asig = ""; plan = Plan(); dice("") }
     func cierraDialogos() { avisaLleno = false; duda = nil; clave = nil }
     private var sucio: Bool { modo == .editar && borrador != original || modo == .hacer && marcadas.contains { $0 != nil } }
     func sal(_ f: @escaping () -> Void) { if !sucio { return f() }; duda = modo == .editar ? Duda(t: "¿Salir sin guardar el test?", p: "Se pierden los cambios que no has guardado.", b: "Salir", f: f) : Duda(t: "¿Salir del test?", p: "Las respuestas marcadas se pierden. Podrás empezarlo otra vez.", b: "Salir", f: f) }
     func inicio() { sal { self.limpia(); self.donde = .inicio; self.miraPendiente() } }
     func vuelve() { sal { self.modo = .mes; self.tema = nil; self.dice("") } }
     func ponMes(_ m: String) { sal { self.modo = .mes; self.tema = nil; self.mes = m; self.dice("") } }
-    func ponTipo(_ e: Bool) { if e != emer { sal { self.modo = .mes; self.tema = nil; self.emer = e; self.dice("") } } }
+    func ponAsig(_ i: String) { if i != asig { sal { self.modo = .mes; self.tema = nil; self.asig = i; self.dice("") } } }
     func ponAnio(_ a: Int) { sal { self.modo = .mes; self.tema = nil; self.mes = "\(a)-" + self.mes.suffix(2); self.anio = a; self.dice("") } }
 
     // MARK: formación
-    func abreFormacion(_ x: Tema? = nil) { donde = .formacion; if let x { mes = x.mes; anio = Int(x.mes.prefix(4)) ?? 0; elegido = x.id; emer = x.emergencias }; haz("Cargando…") { try await self.carga(); return "" } }
+    func abreFormacion(_ x: Tema? = nil) { donde = .formacion; if let x { mes = x.mes; anio = Int(x.mes.prefix(4)) ?? 0; elegido = x.id; asig = x.tipo }; haz("Cargando…") { try await self.carga(); return "" } }
     /// Los temas del mes, y el que se está viendo
     var delMes: [Tema] { suyos.filter { $0.mes == mes } }
-    /// Los temas sin tipo son los de antes de que hubiera dos: todos sanitarios
-    var suyos: [Tema] { temas.filter { $0.emergencias == emer } }; static func deTipo(_ e: Bool) -> String { e ? "de emergencias" : "sanitaria" }
-    var visto: Tema? { if modo == .notas || modo == .detalle, tema == nil { return nil }; let l = delMes; return l.first { $0.id == (tema?.id ?? elegido) } ?? l.first }
+    var suyos: [Tema] { temas.filter { $0.tipo == asig } }; func deTipo(_ i: String) -> String { plan.asignaturas.first { $0.id == i }?.de ?? "" }; func delAnio(_ a: Int) -> Int { temas.filter { $0.mes.hasPrefix("\(a)") }.count }
+    var visto: Tema? { if modo == .plan || modo == .notas || modo == .detalle, tema == nil { return nil }; let l = delMes; return l.first { $0.id == (tema?.id ?? elegido) } ?? l.first }
     func ve(_ x: Tema) { guard x.id != visto?.id || modo != .mes else { return }; sal { self.modo = .mes; self.tema = nil; self.elegido = x.id; self.dice("") } }
-    func carga() async throws { temas = try await nube.temas(); if anio == 0 { let h = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date()); anio = h.year!; mes = String(format: "%d-%02d", h.year!, h.month!) } }
-    var anios: [Int] { let h = Calendar(identifier: .gregorian).component(.year, from: Date()); return Set([h-1, h, h+1, anio] + temas.compactMap { Int($0.mes.prefix(4)) }).filter { $0 > 0 }.sorted() }
-    func creaTema(_ t: String) { sal { let antes = Set(self.temas.map(\.id)); self.haz("Guardando…") { try await self.nube.creaTema(self.mes, t, emergencias: self.emer); try await self.carga(); self.modo = .mes; self.tema = nil; self.elegido = self.temas.first { !antes.contains($0.id) }?.id ?? self.elegido; return "" } } }
+    func carga() async throws { async let t = nube.temas(), p = nube.plan(); (temas, plan) = try await (t, p); if !plan.asignaturas.contains(where: { $0.id == asig }) { asig = "" }
+        if !anios.contains(anio) { let h = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date()), y = h.year!; anio = anios.last { $0 <= y } ?? anios[0]; mes = String(format: "%d-%02d", anio, anio > y ? 1 : h.month!) } }
+    /// Desde 2027, los añadidos y los que ya tengan temas, para no esconder nada
+    var anios: [Int] { Set([2027] + plan.anios + temas.compactMap { Int($0.mes.prefix(4)) }).sorted() }
+    func abrePlan() { sal { self.modo = .plan; self.tema = nil; self.dice("") } }
+    private func guarda(_ t: String, _ f: @escaping () async throws -> Void) { haz("Guardando…") { try await f(); try await self.carga(); return t } }
+    func ponAsignatura(_ i: String, _ t: String) { guarda(i.isEmpty ? "Añadida «\(t)»." : "") { try await self.nube.ponAsignatura(i, t) } }
+    func quitaAsignatura(_ x: Asignatura) { duda = Duda(t: "¿Quitar «\(x.nombre)»?", p: "No tiene temas. Deja de salir en la lista de todo el mundo.", b: "Quitar") { self.guarda("Quitada «\(x.nombre)».") { try await self.nube.quitaAsignatura(x.id) } } }
+    func ponAnio(_ a: Int, _ si: Bool) { guarda("\(si ? "Añadido" : "Quitado") \(a).") { try await self.nube.ponAnio(a, si) } }
+    func creaTema(_ t: String) { sal { let antes = Set(self.temas.map(\.id)); self.haz("Guardando…") { try await self.nube.creaTema(self.mes, t, tipo: self.asig); try await self.carga(); self.modo = .mes; self.tema = nil; self.elegido = self.temas.first { !antes.contains($0.id) }?.id ?? self.elegido; return "" } } }
     func cambiaTema(_ x: Tema, _ t: String) { haz("Guardando…") { try await self.nube.cambiaTema(x.id, t); try await self.carga(); return "" } }
     func borraTema(_ x: Tema) { duda = Duda(t: "¿Borrar «\(x.titulo)»?", p: "Se borran su material, su test y las respuestas de quien lo haya hecho. No se puede recuperar.", b: "Borrar") { self.haz("Borrando…") { try await self.nube.borraTema(x.id); try await self.carga(); return "" } } }
     func oculta(_ x: Tema) { haz("Guardando…") { try await self.nube.ocultaTest(x.id, !x.oculto); try await self.carga(); return x.oculto ? "Ya se puede hacer el test." : "Test oculto. Nadie lo puede hacer hasta que lo muestres." } }
@@ -103,8 +109,8 @@ import UniformTypeIdentifiers
         haz("Enviando…") { self.examen = try await self.nube.enviaTest(x.id, r); self.marcadas = self.examen.respuestas ?? r; self.modo = .hecho; try await self.carga(); return "" } }
     /// Resultados de los alumnos: de un tema o de todo el año
     func abreNotas(_ x: Tema?) { haz("Abriendo…") { let l = x.map { [$0] } ?? self.suyos.filter { $0.preguntas > 0 && $0.mes.hasPrefix("\(self.anio)") }.sorted { ($0.mes, $0.creado) < ($1.mes, $1.creado) }; self.notas = try await self.nube.resultados(l); self.tema = x; self.mirando = nil; self.modo = .notas; return "" } }
-    func exporta() { let t = tema?.titulo, G = notas; guard let u = eligePDF(limpiaNombre(t.map { "Resultados \($0)" } ?? "Resultados de formación \(Self.deTipo(emer)) \(anio)")) else { return }
-        haz("Haciendo el PDF…") { try pdfNotas(G, t.map { "Resultados de «\($0)»" } ?? "Resultados de formación \(Self.deTipo(self.emer)) de \(self.anio)").write(to: u); self.ensena(u); return "Guardado en \(u.path)" } }
+    func exporta() { let t = tema?.titulo, G = notas; guard let u = eligePDF(limpiaNombre(t.map { "Resultados \($0)" } ?? "Resultados de formación \(deTipo(asig)) \(anio)")) else { return }
+        haz("Haciendo el PDF…") { try pdfNotas(G, t.map { "Resultados de «\($0)»" } ?? "Resultados de formación \(self.deTipo(self.asig)) de \(self.anio)").write(to: u); self.ensena(u); return "Guardado en \(u.path)" } }
     func reinicia() { guard let x = tema else { return }; duda = Duda(t: "¿Borrar las respuestas de este test?", p: "Todos podrán volver a hacerlo y el test se podrá cambiar. Las notas actuales se pierden.", b: "Borrar") { self.haz("Borrando…") { try await self.nube.reinicia(x.id); self.modo = .mes; self.tema = nil; try await self.carga(); return "Respuestas borradas." } } }
 
     // MARK: administración
@@ -190,17 +196,24 @@ private struct Linea: View { var hueco: String, boton: String, ancho: CGFloat = 
 struct VistaFormacion: View { @ObservedObject var C = Centro.uno; @State private var nombre: String?
     var cursos: Bool { C.acc?.cursos == true }
     var body: some View {
-        Marco(t: "Formación") { if C.anio > 0 { Segmento(ops: [(false, "Sanitaria"), (true, "Emergencias")], si: C.emer) { C.ponTipo($0) }; HStack(spacing: 8) {
+        Marco(t: "Formación") { if C.anio > 0 { Picker("Asignatura", selection: Binding(get: { C.asig }, set: { C.ponAsig($0) })) { ForEach(C.plan.asignaturas) { Text($0.nombre).tag($0.id) } }.labelsHidden().frame(maxWidth: .infinity); HStack(spacing: 8) {
             Picker("Mes", selection: Binding(get: { C.mes }, set: { C.ponMes($0) })) { ForEach(1...12, id: \.self) { m in Text(rotulo(m)).tag(String(format: "%d-%02d", C.anio, m)) } }.labelsHidden().frame(maxWidth: .infinity)
             Picker("Año", selection: Binding(get: { C.anio }, set: { C.ponAnio($0) })) { ForEach(C.anios, id: \.self) { Text(String($0)).tag($0) } }.labelsHidden().fixedSize() } } } lista: {
             ScrollView { VStack(spacing: 0) { ForEach(C.anio > 0 ? C.delMes : []) { t in EnLista(t: t.titulo, p: plural(t.archivos.count, "archivo", "archivos"), si: t.id == C.visto?.id, e: t.oculto && t.preguntas > 0 && cursos ? "Test oculto" : t.hecho ? "Hecho" : t.preguntas > 0 && !t.oculto ? "Pendiente" : "Sin test", c: t.oculto && cursos ? .nada : t.hecho ? .bien : t.preguntas > 0 && !t.oculto ? .ojo : .nada) { C.ve(t) } } } }
-            if C.anio > 0 { let res = C.acc?.notas == true && C.suyos.contains { $0.preguntas > 0 && $0.mes.hasPrefix("\(C.anio)") }; if cursos || res { LINEA.frame(height: 1); VStack(alignment: .leading, spacing: 8) { if cursos { Linea(hueco: "Nombre del tema nuevo", boton: "Añadir tema", apilado: true) { C.creaTema($0) } }; if res { Button { C.sal { C.abreNotas(nil) } } label: { Text("Resultados de todo \(String(C.anio))").frame(maxWidth: .infinity) }.buttonStyle(Boton()) } }.padding(.horizontal, 16).padding(.vertical, 12) } }
-        } dentro: { if C.anio > 0 { Hueco { switch C.modo { case .mes: if let t = C.visto { tema(t) } else { grande("\(MES[Int(C.mes.suffix(2)) ?? 1]) de \(C.mes.prefix(4))"); gris(cursos ? "Todavía no hay temas en este mes. Añade el primero a la izquierda y sube después su material." : "Todavía no hay material en este mes.") }; case .editar: editor; case .hacer, .hecho: hoja; case .notas: notas; case .detalle: detalle } }.id("\(C.modo)\(C.visto?.id ?? "\(C.mes)\(C.emer)")") } } }
+            if C.anio > 0 { let res = C.acc?.notas == true && C.suyos.contains { $0.preguntas > 0 && $0.mes.hasPrefix("\(C.anio)") }; if cursos || res { LINEA.frame(height: 1); VStack(alignment: .leading, spacing: 8) { if cursos { Linea(hueco: "Nombre del tema nuevo", boton: "Añadir tema", apilado: true) { C.creaTema($0) } }; if res { Button { C.sal { C.abreNotas(nil) } } label: { Text("Resultados de todo \(String(C.anio))").frame(maxWidth: .infinity) }.buttonStyle(Boton()) }; if cursos { Button { C.abrePlan() } label: { Text("Asignaturas y años…").frame(maxWidth: .infinity) }.buttonStyle(Boton()) } }.padding(.horizontal, 16).padding(.vertical, 12) } }
+        } dentro: { if C.anio > 0 { Hueco { switch C.modo { case .mes: if let t = C.visto { tema(t) } else { grande("\(MES[Int(C.mes.suffix(2)) ?? 1]) de \(C.mes.prefix(4))"); gris(cursos ? "Todavía no hay temas en este mes. Añade el primero a la izquierda y sube después su material." : "Todavía no hay material en este mes.") }; case .editar: editor; case .hacer, .hecho: hoja; case .notas: notas; case .detalle: detalle; case .plan: plan } }.id("\(C.modo)\(C.visto?.id ?? "\(C.mes)\(C.asig)")") } } }
     func rotulo(_ m: Int) -> String { let k = String(format: "%d-%02d", C.anio, m), l = C.suyos.filter { $0.mes == k }, pend = l.filter { $0.preguntas > 0 && !$0.hecho && !$0.oculto }.count; return l.isEmpty ? MES[m] : "\(MES[m]) (\(plural(l.count, "tema", "temas"))\(pend > 0 ? ", \(plural(pend, "test pendiente", "test pendientes"))" : ""))" }
+    func enPlan<B: View>(_ t: String, _ n: Int, @ViewBuilder _ b: () -> B) -> some View { VStack(spacing: 0) { HStack(spacing: 16) { Text(t).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true); Text(n > 0 ? plural(n, "tema", "temas") : "Sin temas").font(.system(size: 12*ESC)).foregroundColor(GRIS).fixedSize(); Spacer(); b().buttonStyle(Enlace()).fixedSize() }.padding(.vertical, 8*ESC); LINEA.frame(height: 1) }.frame(maxWidth: 760*ESC) }
+    @ViewBuilder var plan: some View { let A = C.anios, fin = A.last!; cabeza("Asignaturas y años"); titulo("Asignaturas").padding(.top, 14)
+        ForEach(C.plan.asignaturas) { x in let n = C.temas.filter { $0.tipo == x.id }.count
+            if nombre == x.id && x.propia { Linea(hueco: "Nombre de la asignatura", boton: "Guardar", t: x.nombre, cancela: { nombre = nil }) { nombre = nil; C.ponAsignatura(x.id, $0) } } else { enPlan(x.nombre, n) { if x.propia { Button("Cambiar nombre") { nombre = x.id }; if n == 0 { Button("Quitar") { C.quitaAsignatura(x) } } } } } }
+        Linea(hueco: "Nombre de la asignatura nueva", boton: "Añadir asignatura") { C.ponAsignatura("", $0) }.padding(.top, 4); gris("Para quitar una asignatura, borra antes sus temas. Sanitaria y Emergencias son fijas.")
+        titulo("Años").padding(.top, 14); ForEach(A, id: \.self) { a in enPlan(String(a), C.delAnio(a)) { if a == fin && a > 2027 && C.delAnio(a) == 0 { Button("Quitar") { C.ponAnio(a, false) } } } }
+        Button("Añadir \(String(fin + 1))") { C.ponAnio(fin + 1, true) }.buttonStyle(Boton()).padding(.top, 4) }
     func tema(_ t: Tema) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if nombre == t.id { Linea(hueco: "Nombre del tema", boton: "Guardar", t: t.titulo, cancela: { nombre = nil }) { nombre = nil; C.cambiaTema(t, $0) } } else { HStack(alignment: .firstTextBaseline, spacing: 16) { grande(t.titulo); Spacer(); if cursos { Button("Cambiar nombre") { nombre = t.id }.buttonStyle(Enlace()).fixedSize(); Button("Borrar tema") { C.borraTema(t) }.buttonStyle(Enlace()).fixedSize() } } }
-            gris("\(MES[Int(t.mes.suffix(2)) ?? 1]) de \(t.mes.prefix(4)), formación \(Centro.deTipo(t.emergencias))"); titulo("Material").padding(.top, 14)
+            gris("\(MES[Int(t.mes.suffix(2)) ?? 1]) de \(t.mes.prefix(4)), formación \(C.deTipo(t.tipo))"); titulo("Material").padding(.top, 14)
             if t.archivos.isEmpty { gris("Sin material todavía.") }
             ForEach(t.archivos) { a in let n = a.nombre.lowercased(), w = n.hasSuffix(".docx"), ve = w && !C.plegados.contains(a.id)
                 HStack(spacing: 14) { HStack(spacing: 10) { if w { Text(a.nombre).fontWeight(.semibold) } else { Button(a.nombre) { C.ve(t, a) }.buttonStyle(Enlace()).multilineTextAlignment(.leading) }; Text(tamano(a.bytes)).font(.system(size: 12*ESC)).foregroundColor(GRIS).fixedSize() }; Spacer(); Group { if w { Button(ve ? "Ocultar" : "Mostrar") { if ve { C.plegados.insert(a.id) } else { C.plegados.remove(a.id) } }.buttonStyle(Enlace()) }; Button("Descargar…") { C.descarga(t, a) }.buttonStyle(Enlace()); if cursos { Button("Quitar") { C.quita(t, a) }.buttonStyle(Enlace()) } }.fixedSize() }
@@ -238,7 +251,7 @@ struct VistaFormacion: View { @ObservedObject var C = Centro.uno; @State private
         Grid(alignment: .leading, horizontalSpacing: 28*ESC, verticalSpacing: 8*ESC) { rotulos(["Persona", "Fecha", "Aciertos", "Nota", ""]); ForEach(g.lista) { x in LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal); GridRow { Text(x.correo).textSelection(.enabled); Text(diaDe(x.fecha)); Text("\(x.aciertos) de \(x.total)"); Text(decimal(x.nota)); Button("Ver respuestas") { C.mirando = (g, x); C.modo = .detalle }.buttonStyle(Enlace()) } } } } }
     @ViewBuilder var notas: some View { let hay = C.notas.contains { !$0.lista.isEmpty }, pdf = Button("Exportar en PDF…") { C.exporta() }.buttonStyle(Boton(lleno: true))
         if let t = C.tema { cabeza("Resultados de «\(t.titulo)»"); ForEach(C.notas, content: lista); if hay { HStack(spacing: 8) { pdf; if C.acc?.admin == true { Button("Borrar las respuestas…") { C.reinicia() }.buttonStyle(Boton(rojo: true)) } } } }
-        else { cabeza("Resultados de formación \(Centro.deTipo(C.emer)) de \(String(C.anio))"); if !hay { gris("Todavía nadie ha hecho ningún test de \(String(C.anio)).") } else { pdf; titulo("Resumen por persona").padding(.top, 8); let R = resumenNotas(C.notas)
+        else { cabeza("Resultados de formación \(C.deTipo(C.asig)) de \(String(C.anio))"); if !hay { gris("Todavía nadie ha hecho ningún test de \(String(C.anio)).") } else { pdf; titulo("Resumen por persona").padding(.top, 8); let R = resumenNotas(C.notas)
             Grid(alignment: .leading, horizontalSpacing: 28*ESC, verticalSpacing: 8*ESC) { rotulos(["Persona", "Test hechos", "Nota media"]); ForEach(R.indices, id: \.self) { i in LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal); GridRow { Text(R[i].correo).textSelection(.enabled); Text("\(R[i].hechos) de \(C.notas.count)"); Text(decimal(R[i].media)) } } }
             ForEach(C.notas) { g in HStack(alignment: .firstTextBaseline, spacing: 8) { titulo(g.tema.titulo); Text(MES[Int(g.tema.mes.suffix(2)) ?? 1]).foregroundColor(GRIS) }.padding(.top, 12); lista(g) } } } }
 }

@@ -107,10 +107,10 @@ Inicio enseña lo que hay pendiente (material caducado, a punto de caducar o por
 
 ### Centro de formación
 
-Se abre con «Formación», en el menú. Arriba se elige si es formación sanitaria o de emergencias, el mes y el año; a la izquierda salen los temas y a la derecha el material y el test del que se elija.
+Se abre con «Formación», en el menú. Arriba se eligen la asignatura, el mes y el año; a la izquierda salen los temas y a la derecha el material y el test del que se elija.
 
 - **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
-- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo. Con «Ocultar test» nadie puede hacerlo hasta que se pulse «Mostrar test»; quien ya lo hizo sigue viendo su nota.
+- **Quien puede subir cursos** añade con «Asignaturas y años…» otras asignaturas, además de Sanitaria y Emergencias, y los años siguientes a 2027. Una asignatura o un año con temas no se puede quitar, y los años anteriores a 2027 solo salen si ya tienen temas. También crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo. Con «Ocultar test» nadie puede hacerlo hasta que se pulse «Mostrar test»; quien ya lo hizo sigue viendo su nota.
 - **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo» seguido del año añade la media de cada una. Los dos se exportan en PDF.
 - **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, las preguntas no se pueden cambiar: hay que borrar el test y crearlo otra vez. El administrador también puede borrar solo las respuestas, para que se repita el mismo.
 

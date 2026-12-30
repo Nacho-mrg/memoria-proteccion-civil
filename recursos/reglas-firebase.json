@@ -268,6 +268,24 @@
         }
       }
     },
+    "catalogo": {
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
+      "asignaturas": {
+        "$a": {
+          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
+          ".validate": "$a.matches(/^[0-9a-f]{18}$/) && newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        }
+      },
+      "anios": {
+        "$a": {
+          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
+          ".validate": "$a.matches(/^20[2-9][0-9]$/) && newData.val() === true"
+        }
+      },
+      "$otro": {
+        ".validate": false
+      }
+    },
     "temas": {
       ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
       "$t": {
@@ -286,7 +304,7 @@
           ".validate": "newData.isNumber()"
         },
         "tipo": {
-          ".validate": "newData.val() === 'emergencias'"
+          ".validate": "newData.val() === 'emergencias' || (newData.isString() && newData.val().matches(/^[0-9a-f]{18}$/) && root.child('catalogo/asignaturas/' + newData.val()).exists())"
         },
         "oculto": {
           ".validate": "newData.val() === true"
