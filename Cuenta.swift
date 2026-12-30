@@ -5,8 +5,8 @@ import CryptoKit
 // El PIN es el mismo en todos los equipos: en Realtime Database, en pines/<cuenta>, hay una huella con la que se comprueba (nunca el PIN). Las reglas están en recursos/reglas-firebase.json.
 // A Google solo van el correo, la contraseña, la sesión y esa huella. Los partes, el histórico y las memorias no salen del equipo.
 // Cada función devuelve la pantalla que toca (paso) y, si algo ha ido mal, por qué (error).
-enum Paso: Equatable { case preparando, abierta, entrar, cambiar, antigua, crearPin, ponPin, pin, recupera, danada }
-struct Respuesta: Sendable { var paso: Paso?; var correo = "", error = "", hecho = "", cambiado = false }
+enum Paso: Equatable { case preparando, abierta, entrar, cambiar, antigua, crearPin, ponPin, pin, bloqueada, recupera, danada }
+struct Respuesta: Sendable { var paso: Paso?; var correo = "", error = "", hecho = "", cambiado = false, libre = false }
 struct Huella: Codable, Equatable { var id: String, sal: String, vueltas: Int, huella: String
     static func calcula(_ pin: String, _ sal: Data, _ n: Int) -> Data { Caja.deriva(pin, sal, n).withUnsafeBytes { Data($0) } }
     init(_ pin: String) { let s = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }; id = UUID().uuidString.lowercased(); sal = s.base64EncodedString(); vueltas = Caja.VUELTAS; huella = Self.calcula(pin, s, Caja.VUELTAS).base64EncodedString() }
@@ -32,6 +32,7 @@ final class Cuenta: @unchecked Sendable {
         #endif
     }
     static func malPin(_ p: String) -> String? { if !p.hay(#"^[0-9]{6}$"#) { return "El PIN tiene que tener 6 cifras." }; return Set(p).count == 1 || "01234567890".contains(p) || "09876543210".contains(p) ? "Ese PIN es demasiado fácil. Elige otro." : nil }
+    static let LIBRE = "123456"      // el PIN que vale, solo para poner otro, cuando a alguien le desbloquean la aplicación
     static let INICIAL = "12345678prote"      // la de todas las cuentas creadas desde la aplicación. Hay que cambiarla al entrar
     static func malClave(_ c: String) -> String? { c == INICIAL ? "Esa es la contraseña inicial de todas las cuentas. Pon otra que solo sepas tú." : c.count < MINIMO ? "La contraseña nueva tiene que tener al menos \(MINIMO) caracteres." : nil }
 
@@ -63,6 +64,17 @@ final class Cuenta: @unchecked Sendable {
     private func subePin(_ pin: String, _ id: String?) async throws { try Caja.apunta { $0.porSubir = true }; guard let id, let u = Caja.uid else { return }; let h = Huella(pin)
         if let d = try? JSONEncoder().encode(h), let (_, n) = try? await pide(nube(u, id), "PUT", d, 8), n == 200 { try Caja.apunta { $0.porSubir = false; $0.idPin = h.id } } }
 
+    /// Al agotar los intentos el equipo ya no tiene sesión: avisa sin ella, y las reglas solo lo aceptan de un equipo que haya dejado su llave de rescate
+    private func avisaBloqueo() async { guard let u = Caja.uid, let d = Caja.rescate else { return }; try? Caja.apunta { $0.avisado = true }; _ = try? await pide("\(datos)/bloqueos/\(u)/\(d)/fecha.json", "PUT", Data(#"{".sv":"timestamp"}"#.utf8), 8) }
+    private func bloqueada() -> Respuesta { Task.detached { await self.avisaBloqueo() }; return Respuesta(paso: .bloqueada, correo: Caja.correo) }
+    private func agotado() -> Respuesta { Caja.cierra(); return Caja.rescate != nil ? bloqueada() : fuera(Self.MUCHOS) }
+    /// Ya registrada la cuenta (Nube.acceso): deja la llave de rescate de este equipo, la primera vez y después de cada bloqueo, y quita el aviso
+    private var preparando = false; func prepara() { let ya = Caja.seguido { () -> Bool in defer { preparando = true }; return preparando }; if ya { return }; Task.detached { await self.preparala(); Caja.seguido { self.preparando = false } } }
+    private func preparala() async { guard let u = Caja.uid, let f = ficha, suya == u, Caja.abierta else { return }; let v = Caja.rescate; if v != nil, Caja.datos?.avisado != true { return }
+        let d = SymmetricKey(size: .bits256).withUnsafeBytes { $0.prefix(9).map { String(format: "%02x", $0) }.joined() }, k = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64EncodedString() }; var x: [String: Any] = ["rescates/\(u)/\(d)": k, "bloqueos/\(u)\(v.map { "/" + $0 } ?? "")": NSNull()]; if let v { x["rescates/\(u)/\(v)"] = NSNull() }
+        let t = f.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._"))) ?? ""
+        if let c = try? JSONSerialization.data(withJSONObject: x), let (_, n) = try? await pide("\(datos)/.json?auth=\(t)", "PATCH", c, 8), n == 200 { try? Caja.ponRescate(u, d, k) } }
+
     /// Dónde está la base de datos
     var datos: String { base ?? conf.pines }
     /// Permiso para leer y escribir en la base de datos. Dura una hora; se renueva antes
@@ -75,7 +87,7 @@ final class Cuenta: @unchecked Sendable {
     private func anota(_ r: String) throws { try Caja.escribe("sesion", JSONEncoder().encode(Sesion(refresco: r, visto: ahora()))) }
     private func abierta() -> Respuesta { s = nil; return Respuesta(paso: .abierta, correo: Caja.correo) }
     private func fuera(_ e: String = "") -> Respuesta { let c = Caja.correo; Caja.cierra(); return Respuesta(paso: .entrar, correo: c, error: e) }
-    private func pantallaPin(_ e: String = "") -> Respuesta { guard let u = Caja.ultimo else { return Respuesta(paso: .entrar, error: e) }; return Caja.elige(u) == .lista && Caja.valePin ? Respuesta(paso: .pin, correo: Caja.correo, error: e) : fuera(e) }
+    private func pantallaPin(_ e: String = "") -> Respuesta { guard let u = Caja.ultimo else { return Respuesta(paso: .entrar, error: e) }; let l = Caja.elige(u) == .lista; return l && Caja.valePin ? Respuesta(paso: .pin, correo: Caja.correo, error: e) : l && Caja.quedan <= 0 && Caja.rescate != nil ? bloqueada() : fuera(e) }
     private func quien() throws -> Entrando { guard let s else { throw Malo(texto: "Vuelve a entrar con tu contraseña.") }; return s }
     private func pidePin(_ s: Entrando) -> Respuesta { Respuesta(paso: s.pin != nil && !s.olvidado ? .ponPin : .crearPin, correo: s.correo) }      // con PIN en la nube se usa ese; si no, se crea
     private func listo(_ s: Entrando) throws -> Respuesta { try Caja.apunta { $0.correo = s.correo; $0.fallos = 0; $0.fuera = false }; try Caja.recuerda(); if let r = s.refresco { try anota(r) }; if let i = s.id { ficha = i; dada = ahora(); suya = s.uid }; return abierta() }
@@ -114,13 +126,17 @@ final class Cuenta: @unchecked Sendable {
     func creaPin(_ pin: String) async -> Respuesta { await con { if let m = Self.malPin(pin) { return Respuesta(error: m) }; let x = try quien(); try instala(pin, x); try await subePin(pin, x.id); return try listo(x) } }
     /// El PIN que ya tiene la cuenta, creado o cambiado en otro equipo
     func ponPin(_ pin: String?) async -> Respuesta { await con { var x = try quien(); guard let pin else { x.olvidado = true; s = x; return Respuesta(paso: .crearPin, correo: x.correo) }; guard let h = x.pin else { return pidePin(x) }
-        if !h.es(pin) { x.mal += 1; s = x; if x.mal < Caja.FALLOS { return Respuesta(error: "El PIN no es correcto.") }; if x.clave != nil { x.olvidado = true; s = x; return Respuesta(paso: .crearPin, correo: x.correo, error: "Demasiados intentos. Crea un PIN nuevo.") }; try Caja.apunta { $0.fuera = true }; return fuera(Self.MUCHOS) }
+        if !h.es(pin) { x.mal += 1; s = x; if x.mal < Caja.FALLOS { return Respuesta(error: "El PIN no es correcto.") }; if x.clave != nil { x.olvidado = true; s = x; return Respuesta(paso: .crearPin, correo: x.correo, error: "Demasiados intentos. Crea un PIN nuevo.") }; try Caja.apunta { $0.fuera = true; $0.fallos = Caja.FALLOS }; return agotado() }
         try instala(pin, x); try Caja.apunta { $0.idPin = h.id; $0.porSubir = false }; return try listo(x) } }
-    func abrePin(_ pin: String) async -> Respuesta { await con { if !Caja.valePin { return fuera(Self.MUCHOS) }
-        if try !Caja.abrirPin(pin) { return Caja.valePin ? Respuesta(error: "El PIN no es correcto. \(Caja.quedan == 1 ? "Queda 1 intento" : "Quedan \(Caja.quedan) intentos").") : fuera(Self.MUCHOS) }
+    func abrePin(_ pin: String) async -> Respuesta { await con { if !Caja.valePin { return agotado() }
+        if try !Caja.abrirPin(pin) { return Caja.valePin ? Respuesta(error: "El PIN no es correcto. \(Caja.quedan == 1 ? "Queda 1 intento" : "Quedan \(Caja.quedan) intentos").") : agotado() }
         if let m = try await comprueba() { Caja.cierra(); return pantallaPin(m) }; let u = Caja.uid ?? "", n: Nube; if let f = ficha { n = await leePin(u, f) } else { n = .nose }; if !Caja.abierta { return pantallaPin() }
         switch n { case .nose: break; case .no: try await subePin(pin, ficha); case .hay(let h): if Caja.datos?.porSubir == true { try await subePin(pin, ficha) } else if h.id != Caja.datos?.idPin { s = Entrando(uid: u, correo: Caja.correo, pin: h); return Respuesta(paso: .ponPin, correo: Caja.correo, cambiado: true) } }
         return abierta() } }
+    /// Desbloqueada por quien puede dar permisos: con el PIN de siempre para esto se abre, y hay que poner otro
+    func desbloquea(_ pin: String) async -> Respuesta { await con { if pin != Self.LIBRE { return Respuesta(error: "Con la aplicación bloqueada solo vale el PIN \(Self.LIBRE), cuando ya te la hayan desbloqueado.") }; await avisaBloqueo(); let no = "Este equipo no se puede desbloquear así. Entra con tu contraseña."
+        guard let u = Caja.uid, let d = Caja.rescate else { return Respuesta(error: no) }; guard let (b, n) = try? await pide("\(datos)/rescates/\(u)/\(d).json", "GET", nil, 8) else { return Respuesta(error: "No se ha podido conectar. Comprueba la conexión a internet.") }; if n != 200 { return Respuesta(error: "Todavía no te la han desbloqueado.") }
+        guard let k = try? JSONDecoder().decode(String.self, from: b), Caja.abrirRescate(k) else { return Respuesta(error: no) }; if let m = try await comprueba() { return fuera(m) }; s = Entrando(uid: u, correo: Caja.correo, id: ficha, olvidado: true); return Respuesta(paso: .crearPin, correo: Caja.correo, libre: true) } }
     func otraCuenta(_ c: String) -> Respuesta { s = nil; Caja.cierra(); return Respuesta(paso: .entrar, correo: c) }
     func empieza() async -> Respuesta { await con { let x = try quien(); try Caja.vacia(x.uid); return Respuesta(paso: .crearPin, correo: x.correo) } }
     func bloquear() -> Respuesta { Caja.cierra(); return pantallaPin() }
@@ -130,6 +146,6 @@ final class Cuenta: @unchecked Sendable {
         let r: (uid: String, correo: String, id: String, refresco: String); do { r = try await firma(Caja.correo, actual) } catch let e as Malo where e.codigo.contains("CREDENTIALS") || e.codigo == "INVALID_PASSWORD" { return Respuesta(error: "La contraseña actual no es correcta.") }
         if r.uid != Caja.uid { return Respuesta(error: "Esa contraseña no es de esta cuenta.") }; let n = try await cuentas("update", ["idToken": r.id, "password": nueva, "returnSecureToken": true]); try Caja.ponCuenta(nueva); try anota(n["refreshToken"] as? String ?? r.refresco); return Respuesta() } }
     func cambiaPin(_ actual: String, _ nuevo: String) async -> Respuesta { await con { if let m = Self.malPin(nuevo) { return Respuesta(error: m) }
-        if try !Caja.abrirPin(actual) { return Caja.valePin ? Respuesta(error: "El PIN actual no es correcto.") : fuera(Self.MUCHOS) }
+        if try !Caja.abrirPin(actual) { return Caja.valePin ? Respuesta(error: "El PIN actual no es correcto.") : agotado() }
         try Caja.ponPin(nuevo); _ = try await comprueba(); try await subePin(nuevo, ficha); return Caja.datos?.porSubir == true ? Respuesta(hecho: "El PIN ha cambiado en este equipo. En los demás seguirá el anterior hasta que haya conexión.") : Respuesta() } }
 }

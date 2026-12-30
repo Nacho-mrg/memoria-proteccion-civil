@@ -12,7 +12,7 @@ import CommonCrypto
 enum Caja {
     struct Sobre: Codable { var sal: Data, vueltas: Int, envuelta: Data }      // la clave de la caja, cifrada con el PIN o con la contraseña
     struct Llave: Codable { var caja: String; var clave: Data?; var sal: Data?; var vueltas: Int?; var envuelta: Data?; var limpiar = false      // sal, vueltas y envuelta: la contraseña de la 1.2.6.1
-        var correo: String?, fallos: Int?, fuera: Bool?, idPin: String?, porSubir: Bool?, pin: Sobre?, cuenta: Sobre? }
+        var correo: String?, fallos: Int?, fuera: Bool?, idPin: String?, porSubir: Bool?, pin: Sobre?, cuenta: Sobre?, rescate: Sobre?, idRescate: String?, avisado: Bool? }
     enum Estado { case nueva, lista, danada }; enum Herencia { case nada, abierta, bloqueada, danada }
     static let VUELTAS = 600_000, FALLOS = 5
     private static var raiz = GUARDADO, quien: String?, antigua = false      // antigua: lo abierto es lo de la versión anterior
@@ -65,6 +65,10 @@ enum Caja {
         guard let k = saca(l.pin, c, "pin " + l.caja) else { return false }; clave = k; try apunta { $0.fallos = 0 }; return true } }
     static func ponPin(_ c: String) throws { try seguido { guard let k = clave, let l = datos else { throw Fallo("La aplicación está bloqueada.") }; let x = try sobre(k, c, "pin " + l.caja); try apunta { $0.pin = x; $0.fallos = 0 } } }
     static func ponCuenta(_ c: String) throws { try seguido { guard let k = clave, let l = datos else { throw Fallo("La aplicación está bloqueada.") }; let x = try sobre(k, c, "cuenta " + l.caja); try apunta { $0.cuenta = x } } }
+    /// Llave de rescate: la mitad que abre este sobre está en Firebase, que solo la da si alguien desbloquea este equipo
+    static var rescate: String? { datos?.rescate != nil ? datos?.idRescate : nil }
+    static func abrirRescate(_ c: String) -> Bool { seguido { guard let l = datos, let k = saca(l.rescate, c, "rescate " + l.caja) else { return false }; clave = k; return true } }
+    static func ponRescate(_ u: String, _ id: String, _ c: String) throws { try seguido { guard abiertaDe(u), let k = clave, let l = datos else { return }; let x = try sobre(k, c, "rescate " + l.caja); try apunta { $0.rescate = x; $0.idRescate = id; $0.avisado = false } } }
     private static func archivos(_ u: URL) -> [String] {
         (FileManager.default.enumerator(atPath: u.path)?.compactMap { $0 as? String } ?? []).filter { r in var d: ObjCBool = false; return !r.split(separator: "/").contains { $0.hasPrefix(".") } && FileManager.default.fileExists(atPath: u.appendingPathComponent(r).path, isDirectory: &d) && !d.boolValue } }
     private static func estrena(_ de: Llave, _ secretos: (pin: String, cuenta: String)? = nil, _ llena: (URL, SymmetricKey) throws -> Void) throws {
@@ -163,9 +167,10 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State private var a
         case .entrar: return Hoja(t: "Inicia sesión", p: "Con el correo y la contraseña que te ha dado la agrupación.", c: [("Correo", 0), ("Contraseña", 1)], boton: "Entrar")
         case .cambiar: return Hoja(t: "Pon tu propia contraseña", p: "Es la primera vez que entras. Cambia la contraseña que te dieron por una que solo sepas tú, de al menos 8 caracteres.", c: [("Contraseña nueva", 1), ("Repítela", 1)], boton: "Guardar")
         case .antigua: return Hoja(t: "Escribe la contraseña que tenía la aplicación", p: "La que ponías hasta ahora para abrirla en este equipo. Solo hace falta esta vez, para pasar a tu cuenta los partes y el histórico guardados.", c: [("Contraseña", 1)], boton: "Continuar")
-        case .crearPin: return Hoja(t: "Crea tu PIN", p: "Seis cifras para entrar rápido a partir de ahora.", c: [("PIN", 2), ("Repite el PIN", 2)], boton: "Guardar PIN")
+        case .crearPin: return Hoja(t: "Crea tu PIN", p: C.va.libre ? "Te han desbloqueado la aplicación. Pon un PIN nuevo de seis cifras que solo sepas tú." : "Seis cifras para entrar rápido a partir de ahora.", c: [("PIN", 2), ("Repite el PIN", 2)], boton: "Guardar PIN")
         case .ponPin: return Hoja(t: "Escribe tu PIN", p: C.va.cambiado ? "Has cambiado el PIN en otro equipo. Escribe el nuevo." : "El que ya usas en tu otro equipo.", c: [("PIN", 2)], boton: "Entrar")
         case .pin: return Hoja(t: "Escribe tu PIN", p: C.va.correo, c: [("PIN", 2)], boton: "Entrar")
+        case .bloqueada: return Hoja(t: "Aplicación bloqueada", p: "Se han gastado los intentos del PIN. Pide al administrador, o a quien pueda dar permisos, que la desbloquee en «Personas». Después entra con el PIN 123456 y pon uno nuevo.", c: [("PIN", 2)], boton: "Entrar")
         case .recupera: return Hoja(t: "Escribe tu PIN", p: "Tu contraseña ha cambiado. Para volver a abrir lo guardado en este equipo hace falta el PIN que usabas aquí.", c: [("PIN", 2)], boton: "Continuar")
         case .danada: return Hoja(t: "No se puede abrir lo que hay guardado", p: "El archivo con la llave falta, está dañado o se ha modificado desde fuera.") } }
     var body: some View { let h = hoja
@@ -182,6 +187,7 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State private var a
                 case .antigua: enlace("Seguir sin esos datos") { pide { await $0.antigua(nil) } }
                 case .ponPin: enlace("He olvidado el PIN") { if C.va.cambiado { conClave() } else { pide { await $0.ponPin(nil) } } }
                 case .pin: enlace("He olvidado el PIN", conClave); enlace("Entrar con otra cuenta") { pide { $0.otraCuenta("") } }
+                case .bloqueada: enlace("Entrar con mi contraseña", conClave); enlace("Entrar con otra cuenta") { pide { $0.otraCuenta("") } }
                 case .recupera: enlace("No me acuerdo: empezar de cero…") { borrar = true }
                 case .danada: Button("Borrar lo guardado y empezar de cero…") { borrar = true }.buttonStyle(Boton(rojo: true)); enlace("Entrar con otra cuenta") { pide { $0.otraCuenta("") } }
                 default: EmptyView() } }.padding(.top, 2)
@@ -205,6 +211,7 @@ struct Bloqueo: View { @ObservedObject var C = Cerrojo.uno; @State private var a
         case .crearPin: if x != y { error = "Los dos PIN no coinciden." } else { pide { await $0.creaPin(x) } }
         case .ponPin: pide { await $0.ponPin(x) }
         case .pin: pide { await $0.abrePin(x) }
+        case .bloqueada: pide { await $0.desbloquea(x) }
         case .recupera: pide { await $0.recupera(x) }
         default: break } } }
 

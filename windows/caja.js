@@ -62,6 +62,8 @@ module.exports = base => {
     ultimo: () => { const u = lista(path.join(base, 'cuenta.json'))?.uid; return UID.test(u ?? '') ? u : null; }, recuerda: () => crudo(JSON.stringify({ uid: quien }), path.join(base, 'cuenta.json')),
     abrirCuenta: c => abreCon('cuenta', c), abrirPin: c => { if (!llave?.pin || quedan() <= 0) return false; const abierta = clave; pon({ fallos: (llave.fallos || 0) + 1 }); if (!abreCon('pin', c)) { clave = abierta; return false; } pon({ fallos: 0 }); return true; },      // el fallo se apunta antes de probar
     ponPin: c => { exige(); pon({ pin: sobre(clave, c, 'pin ' + llave.caja), fallos: 0 }); }, ponCuenta: c => { exige(); pon({ cuenta: sobre(clave, c, 'cuenta ' + llave.caja) }); },
+    // llave de rescate: la mitad que abre este sobre está en Firebase, que solo la da si alguien desbloquea este equipo
+    rescate: () => llave?.rescate && llave.idRescate, avisado: () => !!llave?.avisado, abrirRescate: c => abreCon('rescate', c), ponRescate: (id, c) => { exige(); pon({ rescate: sobre(clave, c, 'rescate ' + llave.caja), idRescate: id, avisado: false }); },
     abrirAntigua: c => { const k = antigua ? saca(llave, c, 'llave ' + llave.caja) : null; if (!k) return false; clave = k; return true; }, sinHeredar: () => { antigua = false; llave = null; cierraTodo(); },
     vacia: u => { cierraTodo(); llave = null; antigua = false; quien = null; fuera(casa(u)); raiz = base; } };
   // carpetas guardadas

@@ -111,7 +111,7 @@ extension Nube {
         func alta(_ c: String) -> String { c.replacingOccurrences(of: ".", with: ",") }; let sueltas = z.values.compactMap { x -> String? in guard let x = x as? D, let c = x["correo"] as? String, (x["uid"] as? String ?? "").isEmpty, c != yo, !otros.contains(where: { $0.correo == c }) else { return nil }; return c }
         let correos = Set(otros.map(\.correo) + sueltas).sorted(); if correos.isEmpty { return [] }; let fuera = Set(try await cuenta.borradas(correos, propio: Caja.correo)); var x: D = [:], quitados = Set<String>()
         for y in otros { let iguales = otros.filter { $0.correo == y.correo }, u = (z[alta(y.correo)] as? D)?["uid"] as? String, vale = iguales.first { $0.uid == u } ?? iguales.max { ($0.visto ?? 0) < ($1.visto ?? 0) }      // el mismo correo dos veces: la cuenta se borró y se volvió a crear
-            if !fuera.contains(y.correo), vale?.uid == y.uid { continue }; x["accesos/\(y.uid)"] = NSNull(); x["pines/\(y.uid)"] = NSNull(); if p[y.uid] != nil { x["personas/\(y.uid)/baja"] = true }; quitados.insert(y.correo) }
+            if !fuera.contains(y.correo), vale?.uid == y.uid { continue }; x["accesos/\(y.uid)"] = NSNull(); for k in ["pines", "bloqueos", "rescates"] { x["\(k)/\(y.uid)"] = NSNull() }; if p[y.uid] != nil { x["personas/\(y.uid)/baja"] = true }; quitados.insert(y.correo) }
         for c in fuera where z[alta(c)] != nil { x["altas/\(alta(c))"] = NSNull() }; if !x.isEmpty { do { try await junto(x) } catch let e as Malo where e.negado { throw Malo(texto: Self.REGLAS) } }; return quitados.sorted() }
 }
 

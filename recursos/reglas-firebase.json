@@ -24,6 +24,36 @@
         }
       }
     },
+    "rescates": {
+      "$uid": {
+        ".write": "auth != null && auth.token.email === 'CORREO-DEL-ADMINISTRADOR' && !newData.exists()",
+        "$dev": {
+          ".read": "root.child('bloqueos/' + $uid + '/' + $dev + '/libre').isNumber() && root.child('bloqueos/' + $uid + '/' + $dev + '/libre').val() > now - 86400000",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('personas/' + $uid).exists())",
+          ".validate": "$dev.matches(/^[0-9a-f]{18}$/) && newData.isString() && newData.val().length <= 64"
+        }
+      }
+    },
+    "bloqueos": {
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
+      "$uid": {
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || auth.uid === $uid) && !newData.exists()",
+        "$dev": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()",
+          "fecha": {
+            ".write": "!data.exists() && newData.exists() && root.child('rescates/' + $uid + '/' + $dev).exists()",
+            ".validate": "newData.val() === now"
+          },
+          "libre": {
+            ".write": "auth != null && newData.exists() && data.parent().child('fecha').exists() && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/gestor').val() === true && root.child('personas/' + $uid + '/correo').val() !== 'CORREO-DEL-ADMINISTRADOR'))",
+            ".validate": "newData.val() === now"
+          },
+          "$otro": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "admin": {
       ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",

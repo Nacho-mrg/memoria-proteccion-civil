@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.6.0",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "Si alguien gasta los intentos del PIN, en «Personas» sale «Bloqueada»",
+   "El administrador y quien puede dar permisos la desbloquean desde ahí",
+   "Al desbloquearla se entra con el PIN 123456 y hay que poner uno nuevo"
+  ]
+ },
+ {
   "version": "2.5.0",
   "fecha": "2026-12-30",
   "cambios": [

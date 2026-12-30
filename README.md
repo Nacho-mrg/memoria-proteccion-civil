@@ -122,7 +122,7 @@ Las cuentas creadas desde la aplicación empiezan al menos con «Formación». L
 
 «Todos los permisos» los da todos de golpe, menos «Dar permisos». Quien puede dar permisos tiene también todos los demás, incluidos los partes compartidos. En los dos casos entran los permisos que se añadan en próximas versiones.
 
-Quien puede dar permisos cambia los de los demás, menos «Dar permisos», que solo lo da el administrador. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia los de los demás, menos «Dar permisos», que solo lo da el administrador. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes. También desbloquea a quien ha gastado los intentos del PIN, menos al administrador.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -191,7 +191,8 @@ Desde la 2.0.0.0 hace falta una cuenta para entrar. Las crea quien administra la
 La aplicación se bloquea sola tras 10 minutos sin usarla. En «Ajustes» puedes cambiar ese tiempo, la contraseña y el PIN, o cerrar la sesión.
 
 - **Has olvidado la contraseña:** pulsa «He olvidado la contraseña» y te llegará un correo para poner otra. Al entrar con ella, la aplicación pide el PIN de ese equipo para abrir lo guardado.
-- **Has olvidado el PIN:** entra con el correo y la contraseña y crea otro. No se pierde nada. Lo mismo pasa tras 5 intentos fallidos.
+- **Has olvidado el PIN:** entra con el correo y la contraseña y crea otro. No se pierde nada.
+- **Has gastado los 5 intentos del PIN:** la aplicación se bloquea y en «Personas» sales como «Bloqueada». El administrador, o quien puede dar permisos, pulsa «Desbloquear…» en tu ficha. Durante un día puedes entrar en ese equipo con el PIN 123456 y la aplicación te hace poner uno nuevo. También puedes entrar con tu contraseña. Para que se pueda desbloquear, ese equipo tiene que haber abierto antes la versión 2.6.0 o posterior con internet.
 - **Has olvidado las dos cosas:** lo guardado en ese equipo no se puede recuperar. Hay que volver a meter las carpetas y el histórico.
 - **Sin internet:** se puede entrar con el PIN hasta 7 días después de la última comprobación. Si se desactiva una cuenta, deja de abrir en cuanto el equipo se conecta.
 
@@ -303,7 +304,7 @@ Hacen falta permiso en este repositorio y la clave privada de publicación, que 
 
 ## Privacidad
 
-Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase llegan el correo, la contraseña, la sesión, una huella del PIN, los permisos, el material de formación y las respuestas de los test. Los partes y el histórico solo llegan si el administrador los comparte o activa la copia, y van cifrados. Las memorias no se suben nunca. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
+Los partes contienen datos personales y de salud, y la aplicación guarda una copia cifrada en la cuenta de usuario del ordenador. A Firebase llegan el correo, la contraseña, la sesión, una huella del PIN, media llave de cada equipo para poder desbloquearlo, los permisos, el material de formación y las respuestas de los test. Los partes y el histórico solo llegan si el administrador los comparte o activa la copia, y van cifrados. Las memorias no se suben nunca. Si vas a dejar de usarlo, quita las carpetas guardadas o desinstala la aplicación desde «Ajustes».
 
 No subas a este repositorio partes, memorias, históricos ni archivos Excel, tampoco como ejemplo en una incidencia.
 
