@@ -28,7 +28,7 @@
       ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       "publica": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         ".validate": "newData.isString() && newData.val().length <= 64"
       },
       "$otro": {
@@ -36,7 +36,7 @@
       }
     },
     "personas": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true)",
       "$uid": {
         ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (data.exists() || (root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === auth.uid || root.child('altas/' + auth.token.email.replace('.', ',') + '/uid').val() === ''))))",
         ".validate": "newData.hasChildren(['correo', 'visto'])",
@@ -66,6 +66,7 @@
           ".validate": "newData.isBoolean()"
         },
         "formacion": {
+          ".write": "auth != null && (root.child('accesos/' + auth.uid + '/altas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !data.parent().exists() && newData.val() === true",
           ".validate": "newData.isBoolean()"
         },
         "cursos": {
@@ -86,6 +87,9 @@
         "pedidos": {
           ".validate": "newData.isBoolean()"
         },
+        "todos": {
+          ".validate": "newData.isBoolean()"
+        },
         "gestor": {
           ".validate": "newData.isBoolean()"
         },
@@ -95,9 +99,9 @@
       }
     },
     "altas": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/gestor').val() === true || root.child('accesos/' + auth.uid + '/altas').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/gestor').val() === true || root.child('accesos/' + auth.uid + '/altas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true)",
       "$k": {
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/altas').val() === true && !data.exists() && newData.exists()))",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/altas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !data.exists() && newData.exists()))",
         ".validate": "newData.hasChildren(['correo', 'uid', 'por', 'fecha'])",
         "correo": {
           ".validate": "newData.isString() && newData.val().length <= 200 && newData.val().replace('.', ',') === $k"
@@ -117,7 +121,7 @@
       }
     },
     "inventario": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
       ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       ".validate": "newData.hasChildren(['nombre', 'fecha', 'datos'])",
       "nombre": {
@@ -131,7 +135,7 @@
       },
       "cambios": {
         "$k": {
-          ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+          ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && (root.child('accesos/' + auth.uid + '/editaInv').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
           ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^(m[0-9]+|n[0-9a-f]+)$/)",
           "f": {
             ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
@@ -153,7 +157,7 @@
     },
     "inventarios": {
       "$c": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
         ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
         ".validate": "newData.hasChildren(['nombre', 'fecha', 'datos']) && ($c === 'logistica' || $c === 'bomberos')",
         "nombre": {
@@ -167,7 +171,7 @@
         },
         "cambios": {
           "$k": {
-            ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+            ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && (root.child('accesos/' + auth.uid + '/editaInv').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
             ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^(m[0-9]+|n[0-9a-f]+)$/)",
             "f": {
               ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
@@ -189,9 +193,9 @@
       }
     },
     "pedidos": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/pedidos').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/pedidos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
       "$p": {
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/pedidos').val() === true)",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/pedidos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         ".validate": "newData.hasChildren(['que', 'estado', 'por', 'fecha'])",
         "que": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
@@ -227,19 +231,19 @@
     },
     "comun": {
       "clave": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         ".write": "auth != null && auth.token.email === 'CORREO-DEL-ADMINISTRADOR' && !data.exists()",
         ".validate": "newData.isString() && newData.val().length <= 64"
       },
       "carpetas": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         "$id": {
           ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
           ".validate": "$id.matches(/^(p20[0-9][0-9]|historico)$/) && newData.isString() && newData.val().length <= 9000000"
         }
       },
       "subidos": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
         "$sha": {
           ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
           ".validate": "newData.hasChildren(['bytes', 'fecha'])",
@@ -256,7 +260,7 @@
       },
       "partes": {
         "$sha": {
-          ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true)",
+          ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
           ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
           "$n": {
             ".validate": "newData.isString()"
@@ -265,9 +269,9 @@
       }
     },
     "temas": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
       "$t": {
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         ".validate": "newData.hasChildren(['mes', 'titulo'])",
         "mes": {
           ".validate": "newData.isString() && newData.val().matches(/^20[0-9][0-9]-(0[1-9]|1[0-2])$/)"
@@ -317,8 +321,8 @@
     },
     "archivos": {
       "$t": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true)",
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
         "$a": {
           "$n": {
             ".validate": "newData.isString()"
@@ -328,31 +332,31 @@
     },
     "preguntas": {
       "$t": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/formacion').val() === true && (root.child('temas/' + $t + '/oculto').val() !== true || root.child('resultados/' + auth.uid + '/' + $t).exists())) || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true)",
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true && (!root.child('respondidos/' + $t).exists() || !newData.exists())))",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && (root.child('temas/' + $t + '/oculto').val() !== true || root.child('resultados/' + auth.uid + '/' + $t).exists())) || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && (!root.child('respondidos/' + $t).exists() || !newData.exists())))",
         ".validate": "newData.isString()"
       }
     },
     "soluciones": {
       "$t": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('resultados/' + auth.uid + '/' + $t).exists())",
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true && (!root.child('respondidos/' + $t).exists() || !newData.exists())))",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true || root.child('resultados/' + auth.uid + '/' + $t).exists())",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && (!root.child('respondidos/' + $t).exists() || !newData.exists())))",
         ".validate": "newData.isString()"
       }
     },
     "respondidos": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
       "$t": {
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true) && newData.val() === true) || (root.child('accesos/' + auth.uid + '/cursos').val() === true && !newData.exists() && !newData.parent().parent().child('preguntas/' + $t).exists()))",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && newData.val() === true) || ((root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !newData.exists() && !newData.parent().parent().child('preguntas/' + $t).exists()))",
         ".validate": "newData.val() === true"
       }
     },
     "resultados": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/notas').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true))",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid)",
         "$t": {
-          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true) && !data.exists() && newData.exists() && root.child('temas/' + $t + '/oculto').val() !== true && root.child('preguntas/' + $t).exists() && newData.parent().parent().parent().child('respondidos/' + $t).val() === true) || (root.child('accesos/' + auth.uid + '/cursos').val() === true && !newData.exists() && !newData.parent().parent().parent().child('preguntas/' + $t).exists()))",
+          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !data.exists() && newData.exists() && root.child('temas/' + $t + '/oculto').val() !== true && root.child('preguntas/' + $t).exists() && newData.parent().parent().parent().child('respondidos/' + $t).val() === true) || ((root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !newData.exists() && !newData.parent().parent().parent().child('preguntas/' + $t).exists()))",
           ".validate": "newData.hasChildren(['respuestas', 'fecha'])",
           "respuestas": {
             ".validate": "newData.isString() && newData.val().length <= 4000"
@@ -367,9 +371,9 @@
       }
     },
     "subidos": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true)",
       "$sha": {
-        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/partes').val() === true && !data.exists()))",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || ((root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && !data.exists()))",
         ".validate": "newData.hasChildren(['bytes', 'fecha'])",
         "bytes": {
           ".validate": "newData.isNumber()"
@@ -387,7 +391,7 @@
         ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
         ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
         "$n": {
-          ".write": "auth != null && root.child('accesos/' + auth.uid + '/partes').val() === true && newData.exists() && !root.child('subidos/' + $sha).exists()",
+          ".write": "auth != null && (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && newData.exists() && !root.child('subidos/' + $sha).exists()",
           ".validate": "newData.isString()"
         }
       }
@@ -396,7 +400,7 @@
       ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       "$uid": {
         "$id": {
-          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && root.child('accesos/' + auth.uid + '/partes').val() === true && newData.exists()))",
+          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (root.child('accesos/' + auth.uid + '/partes').val() === true || root.child('accesos/' + auth.uid + '/todos').val() === true || root.child('accesos/' + auth.uid + '/gestor').val() === true) && newData.exists()))",
           ".validate": "newData.isString() && newData.val().length <= 9000000"
         }
       }

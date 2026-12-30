@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.4.0",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "Al crear un usuario se eligen sus permisos antes de terminar. Todos empiezan con «Formación».",
+   "Casilla nueva «Todos los permisos»: da todos menos «Dar permisos», e incluye los que se añadan en próximas versiones.",
+   "Quien puede dar permisos tiene ahora todos los demás, también los que se añadan."
+  ]
+ },
+ {
   "version": "2.3.0",
   "fecha": "2026-12-30",
   "cambios": [

@@ -118,9 +118,11 @@ Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: t
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay nueve permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, ver inventarios, editar inventarios, pedidos y dar permisos. «Quitar todos los permisos» la deja sin acceso.
+Las cuentas creadas desde la aplicación empiezan al menos con «Formación». Las creadas en la consola de Firebase no pueden usar nada hasta que se les da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha están sus permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, ver inventarios, editar inventarios, pedidos y dar permisos. «Quitar todos los permisos» la deja sin acceso.
 
-Quien puede dar permisos cambia los ocho primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
+«Todos los permisos» los da todos de golpe, menos «Dar permisos». Quien puede dar permisos tiene también todos los demás, incluidos los partes compartidos. En los dos casos entran los permisos que se añadan en próximas versiones.
+
+Quien puede dar permisos cambia los de los demás, menos «Dar permisos», que solo lo da el administrador. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -128,7 +130,7 @@ Los permisos de formación los comprueba Firebase. También el de los partes com
 
 ### Usuarios nuevos
 
-Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Personas», con «Crear usuario…», escribe el correo y la aplicación crea la cuenta con la contraseña inicial, que es la misma para todas y sale en pantalla. La persona tiene que poner la suya la primera vez que entra. Hasta entonces, cualquiera que sepa su correo podría entrar con la inicial: conviene que lo haga cuanto antes. La cuenta empieza sin permisos. Quien solo tiene este permiso no ve la lista de personas ni puede dar accesos.
+Quien tiene el permiso «Crear usuarios», y el administrador, da de alta a los que llegan. En «Personas», con «Crear usuario…», escribe el correo y la aplicación crea la cuenta con la contraseña inicial, que es la misma para todas y sale en pantalla. La persona tiene que poner la suya la primera vez que entra. Hasta entonces, cualquiera que sepa su correo podría entrar con la inicial: conviene que lo haga cuanto antes. Antes de crearla, el administrador y quien puede dar permisos eligen los que tendrá; «Formación» va siempre puesta. Quien solo tiene «Crear usuarios» no los elige: la cuenta empieza con «Formación». Tampoco ve la lista de personas ni puede dar accesos.
 
 Si ya había una cuenta con ese correo, solo el administrador puede autorizarla. Una cuenta creada por otro camino no puede guardar nada ni sale en la lista hasta que se autoriza.
 
