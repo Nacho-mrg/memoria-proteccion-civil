@@ -202,6 +202,15 @@
         "nota": {
           ".validate": "newData.isString() && newData.val().length <= 2000 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
         },
+        "tipo": {
+          ".validate": "(newData.val() === 'sanitario' || newData.val() === 'emergencias' || newData.val() === 'vehiculos') && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "precio": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "lineas": {
+          ".validate": "newData.isString() && newData.val().length <= 40000 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
         "estado": {
           ".validate": "(newData.val() === 'pendiente' || newData.val() === 'aprobado' || newData.val() === 'comprado' || newData.val() === 'rechazado') && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
         },

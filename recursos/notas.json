@@ -1,5 +1,13 @@
 [
  {
+  "version": "2.3.0",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "Cada pedido puede llevar un producto o varios, con cantidad y precio. La aplicación suma el total, como en un presupuesto.",
+   "Los pedidos se separan en sanitario, emergencias y vehículos, y se pueden ver solo los de un tipo. A los que ya había se les pone el tipo al editarlos."
+  ]
+ },
+ {
   "version": "2.2.0",
   "fecha": "2026-12-30",
   "cambios": [

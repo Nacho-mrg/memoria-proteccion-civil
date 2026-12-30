@@ -152,6 +152,8 @@ Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las 
 
 Es la lista de lo que la agrupación quiere comprar. Quien tiene el permiso «Pedidos», y el administrador, añade, cambia y borra los pedidos de cualquiera, y los marca como pendientes, aprobados, comprados o rechazados. Los demás no los ven.
 
+Cada pedido es sanitario, de emergencias o de vehículos, y lleva un producto o varios, con su cantidad y su precio por unidad. La aplicación calcula el importe de cada uno y el total. El precio es opcional, y el IVA no se calcula. Los pedidos hechos con la 2.2.0 salen como «Sin tipo» hasta que se editan.
+
 ### Partes e histórico en la nube
 
 El administrador sube desde «Personas», en «Partes e histórico», la carpeta de un año, que antes tiene que haber metido en la aplicación, y el Excel del histórico. Quien tiene «Partes y memoria» los encuentra en la pantalla de inicio:
