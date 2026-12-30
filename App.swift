@@ -174,7 +174,7 @@ struct Vista: View {
             Pie(esc: e, completo: mem)
         } }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
         .onDrop(of: [.fileURL], isTargeted: $encima) { p in
-            _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { if F.donde == .inventario, u.pathExtension.lowercased() == "xlsx" { F.mete(u) } else { M.abrir(u) } } } }; return true }
+            _ = p.first?.loadObject(ofClass: URL.self) { u, _ in if let u { DispatchQueue.main.async { if F.donde == .inventario { if EXCEL.contains(u.pathExtension.lowercased()) { F.mete(u) } } else { M.abrir(u) } } } }; return true }
         .onOpenURL { M.abrir($0) }
         .task { if !suelta, C.paso == .preparando { await C.arrancar() } }
         .onChange(of: C.paso) { p in if p == .abierta { M.entra(); Task { await F.comprueba() } } else { periodo = false; quitar = nil; quitarH = false; F.cierraDialogos() } }

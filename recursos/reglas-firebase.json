@@ -80,6 +80,9 @@
         "inventario": {
           ".validate": "newData.isBoolean()"
         },
+        "editaInv": {
+          ".validate": "newData.isBoolean()"
+        },
         "gestor": {
           ".validate": "newData.isBoolean()"
         },
@@ -111,7 +114,7 @@
       }
     },
     "inventario": {
-      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true)",
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true)",
       ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
       ".validate": "newData.hasChildren(['nombre', 'fecha', 'datos'])",
       "nombre": {
@@ -123,8 +126,63 @@
       "datos": {
         ".validate": "newData.isString() && newData.val().length <= 9000000"
       },
+      "cambios": {
+        "$k": {
+          ".write": "auth != null && newData.exists() && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+          ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^m[0-9]+$/)",
+          "f": {
+            ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
+          },
+          "de": {
+            ".validate": "newData.isString() && newData.val().length <= 2000"
+          },
+          "x": {
+            ".validate": "newData.isString() && newData.val().length <= 10000"
+          },
+          "$otro": {
+            ".validate": false
+          }
+        }
+      },
       "$otro": {
         ".validate": false
+      }
+    },
+    "inventarios": {
+      "$c": {
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/inventario').val() === true || root.child('accesos/' + auth.uid + '/editaInv').val() === true)",
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR')",
+        ".validate": "newData.hasChildren(['nombre', 'fecha', 'datos']) && ($c === 'logistica' || $c === 'bomberos')",
+        "nombre": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "fecha": {
+          ".validate": "newData.val() === now"
+        },
+        "datos": {
+          ".validate": "newData.isString() && newData.val().length <= 9000000"
+        },
+        "cambios": {
+          "$k": {
+            ".write": "auth != null && newData.exists() && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+            ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^m[0-9]+$/)",
+            "f": {
+              ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
+            },
+            "de": {
+              ".validate": "newData.isString() && newData.val().length <= 2000"
+            },
+            "x": {
+              ".validate": "newData.isString() && newData.val().length <= 10000"
+            },
+            "$otro": {
+              ".validate": false
+            }
+          }
+        },
+        "$otro": {
+          ".validate": false
+        }
       }
     },
     "comun": {
@@ -182,6 +240,9 @@
         },
         "creado": {
           ".validate": "newData.isNumber()"
+        },
+        "tipo": {
+          ".validate": "newData.val() === 'emergencias'"
         },
         "preguntas": {
           ".validate": "newData.isNumber()"

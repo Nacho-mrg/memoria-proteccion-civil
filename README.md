@@ -107,7 +107,7 @@ Inicio enseña lo que hay pendiente (material caducado, a punto de caducar o por
 
 ### Centro de formación
 
-Se abre con «Formación», en el menú. Arriba se elige el mes y el año, a la izquierda salen los temas y a la derecha el material y el test del que se elija.
+Se abre con «Formación», en el menú. Arriba se elige si es formación sanitaria o de emergencias, el mes y el año; a la izquierda salen los temas y a la derecha el material y el test del que se elija.
 
 - **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
 - **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo.
@@ -118,9 +118,9 @@ Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: t
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay siete permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, inventario sanitario y dar permisos. «Quitar todos los permisos» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay ocho permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, ver inventarios, editar inventarios y dar permisos. «Quitar todos los permisos» la deja sin acceso.
 
-Quien puede dar permisos cambia los seis primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia los siete primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -136,11 +136,15 @@ Si ya había una cuenta con ese correo, solo el administrador puede autorizarla.
 
 Las cuentas se borran en Firebase (Authentication). Después, cuando el administrador pulsa «Recargar», la aplicación comprueba qué cuentas siguen existiendo y quita de la lista las que ya no están, con sus permisos y su PIN. Las notas de los test se conservan.
 
-### Inventario sanitario
+### Inventarios
 
-En «Inventario» se elige el Excel del almacén. A la izquierda sale la lista por grupos, con buscador y con filtros para lo caducado, lo que caduca en tres meses y lo que urge reponer, y a la derecha la ficha del material elegido o un resumen de todo. El Excel necesita una fila de títulos con «Material» y, al lado, «Unidad», «Caducidad» o «Urge». Puede tener varias tablas en la misma hoja, cada una con su título encima.
+Hay tres: sanitario, de logística y de bomberos. Se cambia de uno a otro arriba a la izquierda, y cada uno tiene su Excel.
 
-El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Inventario sanitario». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
+En «Inventario» se elige el Excel. Vale en .xlsx, .xlsm, .xltx, .xls y .csv; los .xlsb y .ods hay que guardarlos antes como .xlsx. A la izquierda sale la lista por grupos, con buscador y con filtros para lo caducado, lo que caduca en tres meses y lo que urge reponer, y a la derecha la ficha del material elegido o un resumen de todo. Lo mejor es que tenga una fila de títulos con «Material» y, al lado, «Unidad», «Caducidad» o «Urge». Si los títulos son otros, la aplicación busca la columna del nombre y enseña las demás tal como vienen. Puede tener varias tablas en la misma hoja, cada una con su título encima.
+
+El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Ver inventarios» o «Editar inventarios». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
+
+Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las unidades, la caducidad y los demás datos de un material de la nube. No puede subir, cambiar ni quitar el Excel: lo impiden las reglas. Las correcciones se guardan aparte y se ven encima de lo que dice el Excel, que no cambia. Al subir otro Excel se pierden.
 
 ### Partes e histórico en la nube
 
@@ -247,6 +251,7 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
 | `recursos/` | Imágenes, notas de parche, dirección de las actualizaciones y datos públicos del proyecto de Firebase |
+| `recursos/tablas.js` | Lee los .xls y .csv de los inventarios (Mac y Windows) |
 | `recursos/reglas-firebase.json` | Reglas que hay que poner en Realtime Database |
 | `compilar.sh` | Compila la aplicación de Mac |
 | `publicar.sh` | Crea los instaladores, los firma y publica una versión |

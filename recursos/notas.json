@@ -1,5 +1,16 @@
 [
  {
+  "version": "2.1.2.6",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "Formación se divide en sanitaria y de emergencias. Lo que ya estaba subido es formación sanitaria.",
+   "Hay tres inventarios: sanitario, de logística y de bomberos. Lo que caduca o urge en cualquiera de ellos sale en Inicio.",
+   "El inventario se puede elegir en más formatos: .xlsx, .xlsm, .xltx, .xls y .csv, aunque los títulos de las columnas no sean los de siempre.",
+   "Permiso nuevo, «Editar inventarios»: corrige las unidades, la caducidad y los demás datos de cada material en la nube, sin poder subir ni quitar el Excel.",
+   "Al cambiar el Excel de la nube se quitan las correcciones hechas sobre el anterior."
+  ]
+ },
+ {
   "version": "2.1.1.5",
   "fecha": "2026-12-29",
   "cambios": [
