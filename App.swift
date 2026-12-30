@@ -170,7 +170,7 @@ struct Vista: View {
     @State private var ancho = false      // caben dos columnas
     var body: some View {
         GeometryReader { g in let e = escala(g.size), _ = (ESC = e), mem = M.A != nil && M.delante && F.donde == .inicio && F.acc?.partes == true, dentro = C.paso == .abierta || suelta; HStack(spacing: 0) { if dentro && !mem { Lateral(M: M).id(e) }; VStack(spacing: 0) { Group {
-            if C.paso != .abierta && !suelta { Bloqueo() } else if F.donde == .formacion { VistaFormacion() } else if F.donde == .inventario { VistaInventario() } else if F.donde == .admin { VistaAdmin() } else if mem, let A = M.A { resultado(A) } else { inicio } }.id(e)
+            if C.paso != .abierta && !suelta { Bloqueo() } else if F.donde == .formacion { VistaFormacion() } else if F.donde == .inventario { VistaInventario() } else if F.donde == .pedidos { VistaPedidos() } else if F.donde == .admin { VistaAdmin() } else if mem, let A = M.A { resultado(A) } else { inicio } }.id(e)
             Pie(esc: e, completo: mem)
         } }.font(.system(size: 13*e)).onAppear { ancho = g.size.width / e >= 1280 }.onChange(of: g.size) { ancho = $0.width / escala($0) >= 1280 } }.frame(minWidth: 940, minHeight: 640).background(Color.white).foregroundColor(TINTA).preferredColorScheme(.light)
         .onDrop(of: [.fileURL], isTargeted: $encima) { p in
@@ -187,7 +187,7 @@ struct Vista: View {
     var inicio: some View { let a = F.acc, partes = a?.partes == true, pend = a?.formacion == true || a?.inventario == true
         return GeometryReader { g in let w = min(g.size.width - 60, 1240*ESC), dos = partes && pend, uno = min(w, 760*ESC); ScrollView { VStack(alignment: .leading, spacing: 0) {
             Text("Inicio").font(.system(size: 21*ESC, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(hoy).foregroundColor(GRIS).padding(.top, 2)
-            if let a { if a.error != nil || !partes && !pend { VStack(alignment: .leading, spacing: 10) { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Personas»." : a.altas == true ? "Puedes crear usuarios en «Personas»." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) }.padding(.top, 18) } } else { Text("Abriendo…").foregroundColor(GRIS).padding(.top, 18) }
+            if let a { if a.error != nil || !partes && !pend { VStack(alignment: .leading, spacing: 10) { Text(a.error ?? (a.gestor == true ? "Puedes dar permisos a otras personas en «Personas»." : a.altas == true ? "Puedes crear usuarios en «Personas»." : a.pedidos == true ? "Tienes la lista de lo que se quiere comprar en «Pedidos»." : "Tu cuenta todavía no tiene acceso a nada. Pídeselo a quien administra la aplicación.")).foregroundColor(GRIS).fixedSize(horizontal: false, vertical: true); Button("Volver a comprobar") { Task { await F.comprueba() } }.buttonStyle(Boton()) }.padding(.top, 18) } } else { Text("Abriendo…").foregroundColor(GRIS).padding(.top, 18) }
             HStack(alignment: .top, spacing: 36) { if pend { pendiente.frame(width: dos ? (w - 36)/2.25 : uno) }; if partes { memoria.frame(width: dos ? (w - 36)*1.25/2.25 : uno) } }.padding(.top, 22)
         }.padding(.horizontal, 30).padding(.top, 26).padding(.bottom, 30).frame(maxWidth: .infinity, alignment: .leading) } } }
     var hoy: String { let t = Date().formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "es_ES"))); return t.prefix(1).uppercased() + t.dropFirst() }
@@ -328,6 +328,7 @@ struct Lateral: View { @ObservedObject var M: Modelo; @ObservedObject var F = Ce
             if let x = M.A, a?.partes == true, !M.ocupado { boton("Memoria \(String(x.anio))", "doc.text", false) { F.sal { F.limpia(); F.donde = .inicio; M.delante = true } } }
             if a?.formacion == true { boton("Formación", "book", F.donde == .formacion) { if F.donde != .formacion { F.sal { F.limpia(); F.abreFormacion() } } } }
             if a?.inventario == true { boton("Inventario", "cross.case", F.donde == .inventario) { if F.donde != .inventario { F.sal { F.limpia(); F.abreInventario() } } } }
+            if a?.pedidos == true { boton("Pedidos", "cart", F.donde == .pedidos) { if F.donde != .pedidos { F.sal { F.limpia(); F.abrePedidos() } } } }
             if a?.gestor == true || a?.altas == true { boton("Personas", "person", F.donde == .admin) { F.abreAdmin() } } }.disabled(F.espera)
         Spacer(minLength: 8); boton("Ajustes", nil, false) { F.verAjustes = true }; boton("Bloquear", nil, false) { C.bloquear() }.disabled(C.ocupada).help("Pide el PIN para volver a entrar")
     }.padding(.bottom, 8).frame(width: 92*ESC).frame(maxHeight: .infinity).background(MARINO).accessibilityElement(children: .contain).accessibilityLabel("Menú principal") }

@@ -1,5 +1,15 @@
 [
  {
+  "version": "2.2.0",
+  "fecha": "2026-12-30",
+  "cambios": [
+   "Nueva pestaña «Pedidos», con su propio permiso, para apuntar lo que la agrupación quiere comprar. Quien la tenga puede añadir, cambiar y borrar pedidos, y marcarlos como pendientes, aprobados, comprados o rechazados.",
+   "Los inventarios de la nube admiten materiales nuevos. Los añade quien tenga «Editar inventarios».",
+   "El inventario se puede descargar en Excel con las correcciones y los materiales añadidos, y conserva el formato del original.",
+   "Quien sube cursos puede ocultar un test para que nadie lo haga por error, y volver a mostrarlo."
+  ]
+ },
+ {
   "version": "2.1.2.6",
   "fecha": "2026-12-30",
   "cambios": [

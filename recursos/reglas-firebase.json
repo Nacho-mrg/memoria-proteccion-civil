@@ -83,6 +83,9 @@
         "editaInv": {
           ".validate": "newData.isBoolean()"
         },
+        "pedidos": {
+          ".validate": "newData.isBoolean()"
+        },
         "gestor": {
           ".validate": "newData.isBoolean()"
         },
@@ -128,8 +131,8 @@
       },
       "cambios": {
         "$k": {
-          ".write": "auth != null && newData.exists() && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
-          ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^m[0-9]+$/)",
+          ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+          ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^(m[0-9]+|n[0-9a-f]+)$/)",
           "f": {
             ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
           },
@@ -164,8 +167,8 @@
         },
         "cambios": {
           "$k": {
-            ".write": "auth != null && newData.exists() && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
-            ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^m[0-9]+$/)",
+            ".write": "auth != null && (newData.exists() || $k.beginsWith('n')) && root.child('accesos/' + auth.uid + '/editaInv').val() === true",
+            ".validate": "newData.hasChildren(['f', 'de', 'x']) && $k.matches(/^(m[0-9]+|n[0-9a-f]+)$/)",
             "f": {
               ".validate": "newData.val() === newData.parent().parent().parent().child('fecha').val()"
             },
@@ -179,6 +182,34 @@
               ".validate": false
             }
           }
+        },
+        "$otro": {
+          ".validate": false
+        }
+      }
+    },
+    "pedidos": {
+      ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/pedidos').val() === true)",
+      "$p": {
+        ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/pedidos').val() === true)",
+        ".validate": "newData.hasChildren(['que', 'estado', 'por', 'fecha'])",
+        "que": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "cantidad": {
+          ".validate": "newData.isString() && newData.val().length <= 100 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "nota": {
+          ".validate": "newData.isString() && newData.val().length <= 2000 && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "estado": {
+          ".validate": "(newData.val() === 'pendiente' || newData.val() === 'aprobado' || newData.val() === 'comprado' || newData.val() === 'rechazado') && newData.parent().hasChildren(['que', 'estado', 'por', 'fecha'])"
+        },
+        "por": {
+          ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === auth.token.email"
+        },
+        "fecha": {
+          ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
         },
         "$otro": {
           ".validate": false
@@ -244,6 +275,9 @@
         "tipo": {
           ".validate": "newData.val() === 'emergencias'"
         },
+        "oculto": {
+          ".validate": "newData.val() === true"
+        },
         "preguntas": {
           ".validate": "newData.isNumber()"
         },
@@ -285,7 +319,7 @@
     },
     "preguntas": {
       "$t": {
-        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true)",
+        ".read": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/formacion').val() === true && (root.child('temas/' + $t + '/oculto').val() !== true || root.child('resultados/' + auth.uid + '/' + $t).exists())) || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true)",
         ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (root.child('accesos/' + auth.uid + '/cursos').val() === true && (!root.child('respondidos/' + $t).exists() || !newData.exists())))",
         ".validate": "newData.isString()"
       }
@@ -309,7 +343,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid)",
         "$t": {
-          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true) && !data.exists() && newData.exists() && root.child('preguntas/' + $t).exists() && newData.parent().parent().parent().child('respondidos/' + $t).val() === true) || (root.child('accesos/' + auth.uid + '/cursos').val() === true && !newData.exists() && !newData.parent().parent().parent().child('preguntas/' + $t).exists()))",
+          ".write": "auth != null && (auth.token.email === 'CORREO-DEL-ADMINISTRADOR' || (auth.uid === $uid && (root.child('accesos/' + auth.uid + '/formacion').val() === true || root.child('accesos/' + auth.uid + '/cursos').val() === true || root.child('accesos/' + auth.uid + '/notas').val() === true) && !data.exists() && newData.exists() && root.child('temas/' + $t + '/oculto').val() !== true && root.child('preguntas/' + $t).exists() && newData.parent().parent().parent().child('respondidos/' + $t).val() === true) || (root.child('accesos/' + auth.uid + '/cursos').val() === true && !newData.exists() && !newData.parent().parent().parent().child('preguntas/' + $t).exists()))",
           ".validate": "newData.hasChildren(['respuestas', 'fecha'])",
           "respuestas": {
             ".validate": "newData.isString() && newData.val().length <= 4000"

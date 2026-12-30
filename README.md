@@ -101,7 +101,7 @@ Las cifras escritas en «Corregir datos» mandan sobre todo lo demás.
 
 ### Menú e inicio
 
-El menú está siempre a la izquierda, menos en la vista de la memoria: Inicio, Formación, Inventario y Personas, según los permisos de cada uno. Si hay una memoria abierta, también se vuelve a ella desde ahí.
+El menú está siempre a la izquierda, menos en la vista de la memoria: Inicio, Formación, Inventario, Pedidos y Personas, según los permisos de cada uno. Si hay una memoria abierta, también se vuelve a ella desde ahí.
 
 Inicio enseña lo que hay pendiente (material caducado, a punto de caducar o por reponer, y test sin hacer) y, al lado, la memoria anual con las carpetas guardadas y el histórico. Al pulsar algo pendiente se abre directamente.
 
@@ -110,7 +110,7 @@ Inicio enseña lo que hay pendiente (material caducado, a punto de caducar o por
 Se abre con «Formación», en el menú. Arriba se elige si es formación sanitaria o de emergencias, el mes y el año; a la izquierda salen los temas y a la derecha el material y el test del que se elija.
 
 - **Quien tiene acceso a la formación** lee y descarga el material y hace los test. Cada test se hace una sola vez; al enviarlo se ve la nota y qué respuestas eran las correctas.
-- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo.
+- **Quien puede subir cursos** crea los temas, añade archivos y prepara el test: preguntas con entre 2 y 6 respuestas y una correcta. Se admiten PDF, Word, PowerPoint, Excel, OpenDocument, texto e imágenes de hasta 60 MB cada uno. También puede borrar un test ya hecho, con sus notas, y crearlo de nuevo. Con «Ocultar test» nadie puede hacerlo hasta que se pulse «Mostrar test»; quien ya lo hizo sigue viendo su nota.
 - **Quien puede ver notas** tiene en cada test el botón «Ver resultados de los alumnos», con la nota y las respuestas de cada persona. «Resultados de todo» seguido del año añade la media de cada una. Los dos se exportan en PDF.
 - **El administrador** puede hacer todo lo anterior. Cuando alguien ya ha hecho un test, las preguntas no se pueden cambiar: hay que borrar el test y crearlo otra vez. El administrador también puede borrar solo las respuestas, para que se repita el mismo.
 
@@ -118,9 +118,9 @@ Los apuntes en Word (`.docx`) se leen en el propio tema, sin abrir el archivo: t
 
 ### Permisos
 
-Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay ocho permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, ver inventarios, editar inventarios y dar permisos. «Quitar todos los permisos» la deja sin acceso.
+Una cuenta nueva no puede usar nada hasta que el administrador le da acceso. En «Personas» sale cada persona con cuenta, haya entrado ya o no, y en su ficha hay nueve permisos: partes y memoria, formación, subir cursos, ver notas, crear usuarios, ver inventarios, editar inventarios, pedidos y dar permisos. «Quitar todos los permisos» la deja sin acceso.
 
-Quien puede dar permisos cambia los siete primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
+Quien puede dar permisos cambia los ocho primeros de los demás. No puede cambiar los suyos, ni los del administrador, ni los de otra persona que también dé permisos, y no ve la copia de los partes.
 
 El administrador ve los correos de todos. También los ve quien puede dar permisos o ver notas, y las reglas dejan leer esa lista a quien sube cursos, porque hace falta para borrar las notas de un test.
 
@@ -144,7 +144,13 @@ En «Inventario» se elige el Excel. Vale en .xlsx, .xlsm, .xltx, .xls y .csv; l
 
 El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Ver inventarios» o «Editar inventarios». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
 
-Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las unidades, la caducidad y los demás datos de un material de la nube. No puede subir, cambiar ni quitar el Excel: lo impiden las reglas. Las correcciones se guardan aparte y se ven encima de lo que dice el Excel, que no cambia. Al subir otro Excel se pierden.
+Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las unidades, la caducidad y los demás datos de un material de la nube. No puede subir, cambiar ni quitar el Excel: lo impiden las reglas. También puede añadir materiales con «Añadir material…» y quitar los añadidos así. Todo eso se guarda aparte: el Excel de la nube no cambia, y al subir otro se pierde.
+
+«Descargar Excel…» guarda una copia con las correcciones y los materiales añadidos ya puestos. Conserva el formato del original, menos en los .xls y .csv, o cuando en la hoja no hay sitio para una columna que falta: entonces sale una tabla sencilla en .xlsx.
+
+### Pedidos
+
+Es la lista de lo que la agrupación quiere comprar. Quien tiene el permiso «Pedidos», y el administrador, añade, cambia y borra los pedidos de cualquiera, y los marca como pendientes, aprobados, comprados o rechazados. Los demás no los ven.
 
 ### Partes e histórico en la nube
 
@@ -251,6 +257,8 @@ En «Ajustes», pulsa «Desinstalar la aplicación…». Se borran la aplicació
 | `windows/` | La misma aplicación para Windows, hecha con Electron |
 | `windows/icono.py` | Crea el icono de Windows a partir del logotipo |
 | `recursos/` | Imágenes, notas de parche, dirección de las actualizaciones y datos públicos del proyecto de Firebase |
+| `Pedidos.swift` | Pantalla de pedidos (Mac) |
+| `recursos/excel.js` | Escribe los cambios en el Excel del inventario (Mac y Windows) |
 | `recursos/tablas.js` | Lee los .xls y .csv de los inventarios (Mac y Windows) |
 | `recursos/reglas-firebase.json` | Reglas que hay que poner en Realtime Database |
 | `compilar.sh` | Compila la aplicación de Mac |

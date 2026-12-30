@@ -22,7 +22,7 @@ export function final(A, m, man) {
 }
 // ZIP sin compresión
 const TABLA = Uint32Array.from({ length: 256 }, (_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-class Zip {
+export class Zip {
   d = []; dir = []; n = 0; pos = 0; ld = 0;
   campos(x) { const o = []; for (const [v, b] of x) for (let i = 0; i < b; i++) o.push(Math.floor(v / 2 ** (8 * i)) & 255); return Uint8Array.from(o); }
   add(nombre, c) {
