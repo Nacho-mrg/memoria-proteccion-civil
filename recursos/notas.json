@@ -1,5 +1,14 @@
 [
  {
+  "version": "2.7.0",
+  "fecha": "2026-12-31",
+  "cambios": [
+   "Con el permiso «Editar inventarios» ya se puede cambiar el nombre de los materiales, también el de los que venían en el Excel. El nombre nuevo sale en «Descargar Excel…».",
+   "Cada pedido se puede guardar en PDF de dos formas: con precios y total, para el ayuntamiento, o solo con los productos y las cantidades, para las empresas.",
+   "Para ver los nombres cambiados, todos los ordenadores tienen que tener esta versión."
+  ]
+ },
+ {
   "version": "2.6.0",
   "fecha": "2026-12-30",
   "cambios": [

@@ -91,7 +91,7 @@ func vehiculos(_ A: Analisis) -> [Vehiculo] {
     return V.values.sorted { ($0.id == "Sin identificar" ? 1 : 0, $0.id) < ($1.id == "Sin identificar" ? 1 : 0, $1.id) } }
 
 // MARK: PDF. Las mismas piezas que el Word, colocadas en páginas A4
-enum Pieza { case p(String, String?, Double, Bool, Double, Bool), h(String, Int, String?, Bool), img(Data, Double, Double), tab([[String]], [Int]), toc(String, String, Double), hueco(Double) }
+enum Pieza { case p(String, String?, Double, Bool, Double, Bool), h(String, Int, String?, Bool), img(Data, Double, Double), tab([[String]], [Int]), fila([String], [Int], Bool), toc(String, String, Double), hueco(Double) }
 func generarPDF(_ d: Doc, _ cabecera: String) -> Data {
     let W = 595.28, H = 841.89, mx = 56.7, arriba = 65.0, abajo = H - 56.7, an = W - 2*mx, gris = NSColor(white: 0, alpha: 1)
     func letra(_ t: Double, _ b: Bool = false, _ i: Bool = false) -> NSFont { let f = NSFont(name: b ? "TrebuchetMS-Bold" : i ? "TrebuchetMS-Italic" : "TrebuchetMS", size: t) ?? .systemFont(ofSize: t); return f }
@@ -118,6 +118,9 @@ func generarPDF(_ d: Doc, _ cabecera: String) -> Data {
             return Hoja(alto: fila*Double(F.count), despues: 8) { y in NSColor(red: 0xB9/255.0, green: 0xC9/255.0, blue: 0xA6/255.0, alpha: 1).setFill()
                 for k in 0...F.count { NSRect(x: mx, y: y+fila*Double(k), width: tw+0.5, height: 0.5).fill() }; var x = mx; for k in 0...w.count { NSRect(x: x, y: y, width: 0.5, height: fila*Double(F.count)).fill(); if k < w.count { x += w[k] } }
                 for (i, f) in F.enumerated() { var x = mx; for (j, c) in f.enumerated() { texto(rico(c, 10, b: i == 0 || f[0] == "Total", al: j == 0 ? .left : .right), x+5.4, y+fila*Double(i)+1, w[j]-10.8); x += w[j] } } }
+        case .fila(let f, let ws, let b): let w = ws.map { Double($0)/20 }, s = f.enumerated().map { rico($1, 10, b: b, al: $0 == 0 ? .left : .right) }, h = 4 + (s.indices.map { alto(s[$0], w[$0]-10.8) }.max() ?? 0)      // una sola, tan alta como pida su texto
+            return Hoja(alto: h, junto: b) { y in NSColor(red: 0xB9/255.0, green: 0xC9/255.0, blue: 0xA6/255.0, alpha: 1).setFill(); for q in [y, y+h] { NSRect(x: mx, y: q, width: w.reduce(0, +)+0.5, height: 0.5).fill() }
+                var x = mx; for k in 0...w.count { NSRect(x: x, y: y, width: 0.5, height: h).fill(); if k < w.count { x += w[k] } }; x = mx; for k in w.indices { texto(s[k], x+5.4, y+2, w[k]-10.8); x += w[k] } }
         case .toc(let t, let k, let ind): return Hoja(alto: 14, antes: 1.5, despues: 2.5) { y in
             let a = rico(t, 11), n = rico("\(paginas[k] ?? 1)", 11), nw = Double(n.size().width), x0 = mx+ind+Double(a.size().width)+4, x1 = mx+an-nw-4, p = rico(".", 11), pw = max(1, Double(p.size().width))
             texto(a, mx+ind, y, an); texto(n, mx+an-nw-1, y, nw+2); if x1 > x0 { texto(rico(String(repeating: ".", count: Int((x1-x0)/pw)), 11, al: .right), x0, y, x1-x0) }

@@ -146,7 +146,7 @@ En «Inventario» se elige el Excel. Vale en .xlsx, .xlsm, .xltx, .xls y .csv; l
 
 El archivo se queda cifrado en el ordenador. Solo el administrador puede subirlo a la nube, y entonces lo ve quien tenga el permiso «Ver inventarios» o «Editar inventarios». En la nube no va cifrado con clave propia: lo protegen las reglas de Firebase.
 
-Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las unidades, la caducidad y los demás datos de un material de la nube. No puede subir, cambiar ni quitar el Excel: lo impiden las reglas. También puede añadir materiales con «Añadir material…» y quitar los añadidos así. Todo eso se guarda aparte: el Excel de la nube no cambia, y al subir otro se pierde.
+Quien tiene «Editar inventarios», y el administrador, corrige en la ficha el nombre, las unidades, la caducidad y los demás datos de un material de la nube. El grupo no se cambia, y los nombres cambiados solo se ven desde la 2.7.0. No puede subir, cambiar ni quitar el Excel: lo impiden las reglas. También puede añadir materiales con «Añadir material…» y quitar los añadidos así. Todo eso se guarda aparte: el Excel de la nube no cambia, y al subir otro se pierde.
 
 «Descargar Excel…» guarda una copia con las correcciones y los materiales añadidos ya puestos. Conserva el formato del original, menos en los .xls y .csv, o cuando en la hoja no hay sitio para una columna que falta: entonces sale una tabla sencilla en .xlsx.
 
@@ -155,6 +155,8 @@ Quien tiene «Editar inventarios», y el administrador, corrige en la ficha las 
 Es la lista de lo que la agrupación quiere comprar. Quien tiene el permiso «Pedidos», y el administrador, añade, cambia y borra los pedidos de cualquiera, y los marca como pendientes, aprobados, comprados o rechazados. Los demás no los ven.
 
 Cada pedido es sanitario, de emergencias o de vehículos, y lleva un producto o varios, con su cantidad y su precio por unidad. La aplicación calcula el importe de cada uno y el total. El precio es opcional, y el IVA no se calcula. Los pedidos hechos con la 2.2.0 salen como «Sin tipo» hasta que se editan.
+
+Cada pedido se guarda en PDF de dos formas: «Con precios, para el ayuntamiento…», con los importes, el total y las notas, y «Sin precios, para las empresas…», solo con los productos y las cantidades. Ninguno de los dos es una factura: la factura la hace quien vende.
 
 ### Partes e histórico en la nube
 

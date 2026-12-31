@@ -6,12 +6,23 @@ struct Pedido: Identifiable, Equatable { var id = "", que = "", cantidad = "", n
         /// Sin cantidad se cuenta una; «10 pares» son 10; «varias» no se puede multiplicar
         var importe: Int? { guard let precio else { return nil }; let c = cantidad.limpio; if c.isEmpty { return precio }; guard let r = c.range(of: "^[0-9][0-9.,]*", options: .regularExpression) else { return nil }; var t = String(c[r]); if t.hasSuffix(".") || t.hasSuffix(",") { t.removeLast() }; return Pedido.numero(t).map { Int(($0*Double(precio)).rounded()) } } }
     enum Tipo: String, CaseIterable { case sanitario, emergencias, vehiculos; var nombre: String { self == .vehiculos ? "Vehículos" : rawValue.capitalized } }
+    static func titulo(_ precios: Bool) -> String { precios ? "Solicitud de compra" : "Lista de material" }
     var solo: Linea { Linea(que: que, cantidad: cantidad, precio: precio) }
     /// «1.234,50 €» o «3.5»; nil si no se entiende
     static func numero(_ t: String) -> Double? { var s = t.replacingOccurrences(of: "[€\\s]", with: "", options: .regularExpression); func es(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
         if es("^([0-9]{1,3}(\\.[0-9]{3})+|[0-9]+),[0-9]+$") { s = s.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") } else if es("^[0-9]{1,3}(\\.[0-9]{3})+$") { s = s.replacingOccurrences(of: ".", with: "") }; return es("^[0-9]{1,7}(\\.[0-9]+)?$") ? Double(s) : nil }
     static func centimos(_ t: String) -> Int? { guard let n = numero(t), abs(n*100 - (n*100).rounded()) < 1e-6 else { return nil }; return Int((n*100).rounded()) }
     enum Paso: String, CaseIterable { case pendiente, aprobado, comprado, rechazado; var nombre: String { rawValue.capitalized }; var color: Estado.Clase { switch self { case .pendiente: .ojo; case .aprobado: .bien; case .comprado: .nada; case .rechazado: .mal } } } }
+func euros(_ c: Int) -> String { (Double(c)/100).formatted(.currency(code: "EUR").locale(Locale(identifier: "es_ES"))) }
+let SIN_TOTAL = "El total no cuenta los productos sin precio o sin una cantidad en números."
+/// Los dos PDF de un pedido: con precios para el ayuntamiento y, sin ellos, para pedir precio a las empresas (en Windows, papelPedido)
+func pdfPedido(_ x: Pedido, precios: Bool) -> Data { let d = Doc(), l = x.lineas.isEmpty ? [x.solo] : x.lineas, ws = precios ? [4838, 1600, 1500, 1700] : [7238, 2400], t = Pedido.titulo(precios), hay = l.compactMap(\.importe)
+    func limpio(_ t: String) -> String { ["**", "[[", "]]"].reduce(t) { $0.replacingOccurrences(of: $1, with: "") } }; func P(_ t: String) { d.piezas.append(.p(t, nil, 10, false, 0, false)) }; func fila(_ c: [String], _ b: Bool) { d.piezas.append(.fila(c.map(limpio), ws, b)) }
+    if let g = try? Data(contentsOf: RECURSOS.appendingPathComponent("logo.png")) { d.piezas.append(.img(g, 4.5, 0)) }; d.piezas.append(.h(t, 1, nil, false)); P("Protección Civil Guadarrama, \(diaDe(Date().timeIntervalSince1970*1000))"); if !x.lineas.isEmpty { P("**Pedido:** \(limpio(x.que))") }; if precios { P("**Tipo:** \(x.tipo?.nombre ?? "Sin tipo")") }
+    fila(precios ? ["Producto", "Cantidad", "Precio", "Importe"] : ["Producto", "Cantidad"], true)
+    for y in l { let c = y.cantidad.limpio; fila([y.que, c.isEmpty ? (y.importe == nil ? "Sin indicar" : "1") : c] + (precios ? [y.precio.map(euros) ?? "", y.importe.map(euros) ?? ""] : []), false) }
+    if precios { if !hay.isEmpty { fila(["Total", "", "", euros(hay.reduce(0, +))], true) }; d.piezas.append(.hueco(8)); if hay.count < l.count { P(SIN_TOTAL) }; if !x.nota.isEmpty { P("**Notas:** \(limpio(x.nota))") } }
+    return generarPDF(d, "\(t): \(limpio(x.que))") }
 struct Pedidos { enum Edita { case no, nuevo, este }; var lista: [Pedido] = [], filtro: Pedido.Paso?, tipo = "", sel = "", edita = Edita.no
     var deTipo: [Pedido] { lista.filter { tipo.isEmpty || ($0.tipo?.rawValue ?? "sin") == tipo } }; var dentro: [Pedido] { deTipo.filter { filtro == nil || $0.estado == filtro } }; var visto: Pedido? { let l = dentro; return l.first { $0.id == sel } ?? l.first } }
 extension Nube {
@@ -35,6 +46,7 @@ extension Centro {
     func cargaPedidos() async throws { let l = try await nube.pedidos(); guard donde == .pedidos else { return }; ped.lista = l; ped.edita = .no }
     func guarda(_ p: Pedido) { if p.que.limpio.isEmpty { return dice("Escribe qué hace falta.", true) }; if p.tipo == nil { return dice(Nube.TIPO, true) }; haz("Guardando…") { let i = try await self.nube.guardaPedido(p); if p.id.isEmpty { self.ped.filtro = nil }; if self.ped.tipo != p.tipo?.rawValue { self.ped.tipo = "" }; self.ped.sel = i; try await self.cargaPedidos(); return p.id.isEmpty ? "Pedido añadido." : "Pedido guardado." } }
     func marca(_ p: Pedido, _ e: Pedido.Paso) { if e != p.estado { haz("Guardando…") { self.ped.sel = p.id; try await self.nube.estadoPedido(p.id, e); try await self.cargaPedidos(); return "«\(p.que)»: \(e.rawValue)." } } }
+    func exporta(_ p: Pedido, precios: Bool) { guard let u = eligePDF(limpiaNombre("\(Pedido.titulo(precios)) \(p.que)".replacingOccurrences(of: "/", with: "-"))) else { return }; haz("Haciendo el PDF…") { try pdfPedido(p, precios: precios).write(to: u); self.ensena(u); return "Guardado en \(u.path)" } }
     func borra(_ p: Pedido) { duda = Duda(t: "¿Borrar «\(p.que)»?", p: "Dejará de verlo todo el mundo. No se puede recuperar.", b: "Borrar") { self.haz("Borrando…") { try await self.nube.borraPedido(p.id); try await self.cargaPedidos(); return "Pedido borrado." } } }
 }
 struct VistaPedidos: View { @ObservedObject var C = Centro.uno
@@ -49,15 +61,15 @@ struct VistaPedidos: View { @ObservedObject var C = Centro.uno
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 12*ESC) { dato("Tipo", tipoDe(x)); if x.lineas.isEmpty { dato("Cantidad", x.cantidad.isEmpty ? "Sin indicar" : x.cantidad); if let c = x.precio { dato("Precio", euros(c)); if let i = x.solo.importe, i != c { dato("Total", euros(i)) } } }; if !x.nota.isEmpty { dato("Notas", x.nota) } }.textSelection(.enabled).padding(.top, 10)
         if !x.lineas.isEmpty { titulo(productos(x)).padding(.top, 14); tabla(x.lineas) }
         titulo("Estado").padding(.top, 14); Segmento(ops: Pedido.Paso.allCases.map { ($0, $0.nombre) }, si: x.estado) { C.marca(x, $0) }.accessibilityElement(children: .contain).accessibilityLabel("Estado del pedido")
+        titulo("Guardar en PDF").padding(.top, 14); HStack(spacing: 8) { Button("Con precios, para el ayuntamiento…") { C.exporta(x, precios: true) }; Button("Sin precios, para las empresas…") { C.exporta(x, precios: false) } }.buttonStyle(Boton())
         HStack(spacing: 8) { Button("Editar") { C.dice(""); C.ped.sel = x.id; C.ped.edita = .este }.buttonStyle(Boton()); Button("Borrar…") { C.borra(x) }.buttonStyle(Boton(rojo: true)) }.padding(.top, 12) }
     func tipoDe(_ p: Pedido) -> String { p.tipo?.nombre ?? "Sin tipo" }
     func productos(_ p: Pedido) -> String { p.lineas.count == 1 ? "1 producto" : "\(p.lineas.count) productos" }
-    func euros(_ c: Int) -> String { (Double(c)/100).formatted(.currency(code: "EUR").locale(Locale(identifier: "es_ES"))) }
     @ViewBuilder func tabla(_ l: [Pedido.Linea]) -> some View { let hay = l.compactMap(\.importe)
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 20*ESC, verticalSpacing: 9*ESC) { GridRow { ForEach(["Producto", "Cantidad", "Precio", "Importe"], id: \.self) { Text($0).font(.system(size: 12*ESC, weight: .semibold)).foregroundColor(GRIS).fixedSize() } }
             ForEach(l.indices, id: \.self) { i in LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal); GridRow { Text(l[i].que).fixedSize(horizontal: false, vertical: true); Text(l[i].cantidad).fixedSize(horizontal: false, vertical: true); Text(l[i].precio.map(euros) ?? "").fixedSize(); Text(l[i].importe.map(euros) ?? "").fixedSize() } }
             if !hay.isEmpty { LINEA.frame(height: 1).gridCellUnsizedAxes(.horizontal); GridRow { Text("Total"); Text(""); Text(""); Text(euros(hay.reduce(0, +))).fixedSize() }.fontWeight(.semibold) } }.textSelection(.enabled).frame(maxWidth: 640*ESC, alignment: .leading)
-        if !hay.isEmpty && hay.count < l.count { gris("El total no cuenta los productos sin precio o sin una cantidad en números.") } }
+        if !hay.isEmpty && hay.count < l.count { gris(SIN_TOTAL) } }
     func dato(_ t: String, _ v: String) -> some View { GridRow { Text(t).foregroundColor(GRIS).frame(width: 140*ESC, alignment: .leading); Text(v).fixedSize(horizontal: false, vertical: true) } }
 }
 /// Lo que se está escribiendo, con los precios todavía en texto
